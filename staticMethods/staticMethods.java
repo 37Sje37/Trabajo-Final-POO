@@ -41,7 +41,6 @@ public abstract interface staticMethods {
                 System.in.read();
             }
         } catch (java.io.IOException e) {
-            // Ignoramos si ocurre algún error de lectura al limpiar
         }
     }
 
