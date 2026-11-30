@@ -9,7 +9,8 @@ public class DireWolf extends TankEnemy {
         super("Dire Wolf", 50, 10, 1, 20, level);
     }
 
-    public void useSavageBite(GameCharacter target) {
+    @Override
+    protected void useStrike(GameCharacter target) {
         System.out.println(name + " bites savagely!");
         target.takeDamage(baseDamage);
         target.applyEffect(new Bleed(3, 6));

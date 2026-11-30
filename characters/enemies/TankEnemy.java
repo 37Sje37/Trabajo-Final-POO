@@ -28,12 +28,18 @@ public class TankEnemy extends Enemy {
             this.fortified = false;
         }
 
-        // 35% de probabilidad de subir su escudo (+15 armadura este turno); 65% de atacar
-        if (Math.random() < 0.35) {
+        double action = Math.random();
+        if (action < 0.25) {
             fortify();
+        } else if (action < 0.5) {
+            useStrike(target);
         } else {
             this.attack(target);
         }
+    }
+
+    protected void useStrike(GameCharacter target) {
+        this.attack(target);
     }
 
     protected void fortify() {

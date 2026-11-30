@@ -11,11 +11,7 @@ public class Kobold extends TankEnemy {
     }
 
     @Override
-    protected void fortify() {
-        super.fortify();
-    }
-
-    public void useHeavyAxe(GameCharacter target) {
+    protected void useStrike(GameCharacter target) {
         System.out.println(name + " swings its heavy axe!");
         target.takeDamage(baseDamage);
         target.applyEffect(new Fatigue(2));
