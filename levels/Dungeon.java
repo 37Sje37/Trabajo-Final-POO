@@ -72,4 +72,8 @@ public class Dungeon {
         return floors.get(currentFloorIndex);
     }
 
+    public boolean isCleared() {
+        return cleared;
+    }
+
 }

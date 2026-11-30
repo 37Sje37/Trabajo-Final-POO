@@ -31,6 +31,10 @@ public class Stage {
         this.completed = completed;
     }
 
+    public int getStageNumber() {
+        return stageNumber;
+    }
+
     @Override
     public String toString() {
         if (isBossStage) {

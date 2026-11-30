@@ -209,7 +209,10 @@ public class GameCharacter {
     }
 
     public int getMaxHealth() { return this.maxHealth; }
-    public void setMaxHealth(int maxHealth){this.maxHealth = maxHealth;}
+    public void setMaxHealth(int maxHealth) {
+        this.maxHealth = Math.max(1, maxHealth);
+        this.currentHealth = Math.min(this.currentHealth, this.maxHealth);
+    }
 
     public int getBaseDamage() { return this.baseDamage; }
     public void setBaseDamage(int baseDamage) { this.baseDamage = baseDamage; }

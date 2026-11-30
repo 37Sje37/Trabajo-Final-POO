@@ -85,7 +85,7 @@ public class CharacterCreator {
 
         player.setBaseDamage(BASIC_DAMAGE + damage);
         player.setArmour(BASIC_ARMOUR + armour);
-        // player.setMaxHealth(BASIC_HEALTH + maxHealth);
+        player.setMaxHealth(BASIC_HEALTH + maxHealth);
         player.setCurrentHealth(BASIC_HEALTH + maxHealth);
 
         System.out.println(BRIGHT_GREEN + "\n[CARDINAL SYSTEM] Calibration complete. All parameters synchronized." + RESET);

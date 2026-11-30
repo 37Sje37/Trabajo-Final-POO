@@ -1,58 +1,32 @@
-Proyecto Programacion Orientada a Objetos INSO 2ºB
+Trabajo Final - Programacion Orientada a Objetos
+================================================
 
+Proyecto de consola desarrollado para INSO 2ºB.
 
-Usuarios: 
--Javier santos
--Lucas Dapelo
--Adrian
--Isaac
+## Integrantes
 
+- Javier Santos
+- Lucas Dapelo
+- Adrian
+- Isaac
 
-de que trata el trabajo
+## Ejecutar
 
+Requisitos:
 
-summary de lo que hemos hecho
-historia
-en lo q nos hemos basado
+- Java JDK 21
 
+Compilacion desde la raiz:
 
-como se juega
+```powershell
+javac -encoding UTF-8 -d out *.java */*.java */*/*.java */*/*/*.java */*/*/*/*.java
+java -cp out Main
+```
 
+## Juego
 
-que hemos hecho cada uno
+El juego crea un avatar, permite distribuir puntos de vida, daño y armadura y elegir un arma inicial.
+Después atraviesa tres mundos con tres etapas cada uno. Cada etapa genera enemigos y el tercer piso contiene un jefe.
+Los combates permiten atacar, usar cristales o consultar el estado.
 
---- BÁSICOS ---
-BLACK
-RED
-GREEN
-YELLOW
-BLUE
-PURPLE
-CYAN
-WHITE
-
---- BRILLANTES ---
-GRAY
-BRIGHT_RED
-BRIGHT_GREEN
-BRIGHT_YELLOW
-BRIGHT_BLUE
-BRIGHT_PURPLE
-BRIGHT_CYAN
-BRIGHT_WHITE
-
---- EXTENDIDOS ---
-ORANGE
-GOLD
-PINK
-MAGENTA
-TURQUOISE
-LIME
-VIOLET
-BROWN
-
-Colores:
-
-Nombre: Purple
-Base Damage: RED
-Snipper Amo: Yellow
+Las recompensas pueden ser armas o cristales. Al completar pisos, el arma equipada sube de nivel.
