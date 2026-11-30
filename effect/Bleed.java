@@ -17,8 +17,11 @@ public class Bleed extends Effect{
 
     @Override
     public void applyEffect(GameCharacter target) {
-        System.out.println(target.getName() + " recieves " + target.getCurrentHealth()* this.getHealthPorcentage()/100 + "pts os bleeding state");
-        target.setCurrentHealth((int)(target.getCurrentHealth() - (target.getCurrentHealth()* this.getHealthPorcentage())));
+        int damage = (int) Math.ceil(target.getCurrentHealth() * this.healthPercentage);
+        damage = Math.max(1, damage);
+        System.out.println(target.getName() + " loses " + damage + " HP from Bleed.");
+        target.setCurrentHealth(target.getCurrentHealth() - damage);
+        decreaseTurn();
     }
 
     @Override

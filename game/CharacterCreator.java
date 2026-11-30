@@ -2,6 +2,10 @@
 package game;
 
 import characters.GameCharacter;
+import characters.playable.Asuna;
+import characters.playable.Heathcliff;
+import characters.playable.Kirito;
+import characters.playable.Klein;
 import items.weapon.sniper.RustedRifle;
 import items.weapon.staff.OakStaff;
 import items.weapon.sword.BronzeSword;
@@ -27,10 +31,30 @@ public class CharacterCreator {
 
     public GameCharacter create() {
         String playerName = askName();
-        GameCharacter player = new GameCharacter(playerName, BASIC_HEALTH, BASIC_DAMAGE, BASIC_ARMOUR);
+        GameCharacter player = chooseCharacter(playerName);
         chooseStats(player);
         chooseWeapon(player);
         return player;
+    }
+
+    private GameCharacter chooseCharacter(String playerName) {
+        System.out.println(TURQUOISE + "\n[CARDINAL SYSTEM] " + BRIGHT_CYAN + "Choose your playable character:" + RESET);
+        System.out.println(GOLD + "[1] " + BRIGHT_WHITE + "Aventurero");
+        System.out.println(GOLD + "[2] " + BRIGHT_WHITE + "Kirito - The Black Swordsman");
+        System.out.println(GOLD + "[3] " + BRIGHT_WHITE + "Asuna - The Flash");
+        System.out.println(GOLD + "[4] " + BRIGHT_WHITE + "Klein - Samurai of Fuurinkazan");
+        System.out.println(GOLD + "[5] " + BRIGHT_WHITE + "Heathcliff - The Holy Sword");
+
+        int option = readOption(scanner, 1, 5,
+                TURQUOISE + "\n[CARDINAL SYSTEM] " + BRIGHT_WHITE + "Select character: " + RESET);
+
+        return switch (option) {
+            case 2 -> new Kirito(playerName);
+            case 3 -> new Asuna(playerName);
+            case 4 -> new Klein(playerName);
+            case 5 -> new Heathcliff(playerName);
+            default -> new GameCharacter(playerName, BASIC_HEALTH, BASIC_DAMAGE, BASIC_ARMOUR);
+        };
     }
 
     private String askName() {
@@ -83,10 +107,13 @@ public class CharacterCreator {
             pause(500);
         }
 
-        player.setBaseDamage(BASIC_DAMAGE + damage);
-        player.setArmour(BASIC_ARMOUR + armour);
-        player.setMaxHealth(BASIC_HEALTH + maxHealth);
-        player.setCurrentHealth(BASIC_HEALTH + maxHealth);
+        int baseDamage = player.getBaseDamage();
+        int baseArmour = player.getArmour();
+        int baseHealth = player.getMaxHealth();
+        player.setBaseDamage(baseDamage + damage);
+        player.setArmour(baseArmour + armour);
+        player.setMaxHealth(baseHealth + maxHealth);
+        player.setCurrentHealth(baseHealth + maxHealth);
 
         System.out.println(BRIGHT_GREEN + "\n[CARDINAL SYSTEM] Calibration complete. All parameters synchronized." + RESET);
         pause(800);

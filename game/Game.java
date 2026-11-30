@@ -70,10 +70,18 @@ public class Game {
 
     private void fightEncounter(List<Enemy> enemies) {
         while (player.isAlive() && enemies.stream().anyMatch(Enemy::isAlive)) {
+            player.processEffects();
+            for (Enemy enemy : enemies) {
+                if (enemy.isAlive()) {
+                    enemy.processEffects();
+                }
+            }
+
             printEncounterStatus(enemies);
 
-            int action = readOption(scanner, 1, 3,
-                    TURQUOISE + "[COMMAND] " + BRIGHT_WHITE + "1: Attack  2: Use crystal  3: Status: " + RESET);
+            int action = readOption(scanner, 1, 4,
+                    TURQUOISE + "[COMMAND] " + BRIGHT_WHITE +
+                            "1: Attack  2: Use crystal  3: Status  4: Special: " + RESET);
 
             if (action == 2) {
                 int slot = readOption(scanner, 1, 2,
@@ -81,6 +89,11 @@ public class Game {
                 player.useCrystal(slot - 1);
             } else if (action == 3) {
                 showStatus(enemies);
+            } else if (action == 4) {
+                Enemy target = chooseTarget(enemies);
+                if (target != null) {
+                    player.specialAbility(target);
+                }
             } else {
                 Enemy target = chooseTarget(enemies);
                 if (target != null) {
@@ -98,14 +111,6 @@ public class Game {
                 }
             }
 
-            if (player.isAlive()) {
-                player.processEffects();
-                for (Enemy enemy : enemies) {
-                    if (enemy.isAlive()) {
-                        enemy.processEffects();
-                    }
-                }
-            }
         }
 
         int xpReward = enemies.stream()

@@ -92,6 +92,10 @@ public class GameCharacter {
         }
     }
 
+    public void specialAbility(GameCharacter target) {
+        System.out.println(this.name + " has no special ability.");
+    }
+
     public void takeDamage(int damageIncoming) {
         double reduction = Math.min(1.0, Math.max(0.0, this.armour / 100.0));
         int finalDamage = (int) Math.round(damageIncoming * (1.0 - reduction));
@@ -115,6 +119,7 @@ public class GameCharacter {
     }
 
     public void processEffects() {
+        this.canAttack = true;
         for (int i = this.activeEffects.size() - 1; i >= 0; i--) {
             Effect effect = this.activeEffects.get(i);
             effect.applyEffect(this);
