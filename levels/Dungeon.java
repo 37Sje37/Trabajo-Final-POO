@@ -1,6 +1,6 @@
 package levels;
 
-import items.Chest;
+import items.chest.Chest;
 import items.weapon.Weapon;
 import ornaments.Colors;
 

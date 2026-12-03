@@ -15,9 +15,9 @@ import static staticMethods.staticMethods.readOption;
 
 public class CharacterCreator {
 
-    private static final int BASIC_HEALTH = 30;
-    private static final int BASIC_DAMAGE = 10;
-    private static final int BASIC_ARMOUR = 12;
+    private static final int BASIC_HEALTH = 120;
+    private static final int BASIC_DAMAGE = 25;
+    private static final int BASIC_ARMOUR = 19;
 
     private final Scanner scanner;
 

@@ -6,9 +6,19 @@ public class Elucidator extends Sword {
 
     private double skillProbability;
 
+    // 1. Constructor vacío (Nivel 1, sharpness aleatorio 85-100)
+    public Elucidator() {
+        this(1);
+    }
+
+    // 2. Constructor solo con nivel (sharpness aleatorio 85-100) -> Para Chest
+    public Elucidator(int level) {
+        this((int) (Math.random() * 16) + 85, level);
+    }
+
+    // 3. Constructor principal: (sharpness, level)
     public Elucidator(int sharpness, int level) {
         super("Elucidator", 70, sharpness, level);
-        recalculateSkillProbability();
     }
 
     private void recalculateSkillProbability() {

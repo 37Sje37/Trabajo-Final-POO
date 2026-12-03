@@ -8,6 +8,16 @@ public class AnnealBlade extends Sword {
 
     private double bleedProbability;
 
+    public AnnealBlade() {
+        this(1);
+    }
+
+    // 2. Constructor solo con nivel (sharpness aleatorio 85-100) -> Para Chest
+    public AnnealBlade(int level) {
+        this((int) (Math.random() * 16) + 85, level);
+    }
+
+    // 3. Constructor principal: (sharpness, level)
     public AnnealBlade(int sharpness, int level) {
         super("Anneal Blade", 20, sharpness, level);
         recalculateBleedProbability();
