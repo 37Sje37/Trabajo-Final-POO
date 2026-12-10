@@ -3,17 +3,24 @@ package items.weapon.sword;
 import items.weapon.Weapon;
 import ornaments.Colors;
 
+import java.util.concurrent.ThreadLocalRandom;
+
 public class Sword extends Weapon {
 
     public static final int MAXSHARPNESS = 100;
 
     int sharpness;
 
-    public Sword(String name, int baseDamage, int sharpness, int level) {
-        super(name, baseDamage, level);
-        this.sharpness = Math.max(0, Math.min(MAXSHARPNESS, sharpness));
+    // 1. Constructor explícito: (name, damage, sharpness, level)
+    public Sword(String name, int damage, int sharpness, int level) {
+        super(name, damage, level);
+        this.sharpness = sharpness;
     }
 
+    // 2. Constructor sobrecargado con sharpness aleatorio (85-100) usando Math.random()
+    public Sword(String name, int damage, int level) {
+        this(name, damage, (int) (Math.random() * 16) + 85, level);
+    }
     public void decreaseSharpness(int amount) {
         this.sharpness = Math.max(0, this.sharpness - amount);
     }

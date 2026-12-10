@@ -7,6 +7,17 @@ public class LambentLight extends Sword {
     private final int maxComboHits;
     private final double comboProbability;
 
+    // 1. Constructor vacío (Nivel 1, sharpness aleatorio 85-100)
+    public LambentLight() {
+        this(1);
+    }
+
+    // 2. Constructor solo con nivel (sharpness aleatorio 85-100) -> Para Chest
+    public LambentLight(int level) {
+        this((int) (Math.random() * 16) + 85, level);
+    }
+
+    // 3. Constructor principal: (sharpness, level)
     public LambentLight(int sharpness, int level) {
         super("Lambent Light", 30, sharpness, level);
         this.maxComboHits = 4 + level; // Máximo de golpes con filo al 100%
