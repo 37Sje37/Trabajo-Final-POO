@@ -16,11 +16,12 @@ Requisitos:
 
 - Java JDK 21
 
-Compilacion desde la raiz:
+Compilacion desde la raiz (requiere Maven para descargar Gson):
 
 ```powershell
-javac -encoding UTF-8 -d out *.java */*.java */*/*.java */*/*/*.java */*/*/*/*.java
-java -cp out Main
+mvn package
+mvn dependency:copy-dependencies
+java -cp "target/classes;target/dependency/*" Main
 ```
 
 ## Juego
@@ -30,3 +31,7 @@ En combate, cada personaje vivo tiene su turno; los enemigos atacan a un miembro
 Las recompensas de los cofres pueden asignarse al personaje que se elija. Los combates permiten atacar, usar cristales o habilidades especiales.
 
 Las recompensas pueden ser armas o cristales. Al completar pisos, el arma equipada sube de nivel.
+
+Durante un combate, selecciona `[4] Save and quit`; entre sectores, selecciona `[2] Save and quit`.
+El juego solicita la carpeta, el nombre del archivo `.sao` y una contraseña. Para cargar, selecciona `[2] Load saved game` e introduce la ruta absoluta del archivo; se puede intentar recuperar el archivo `.bak` si la partida principal no está disponible o no se puede descifrar.
+Los datos se serializan como JSON y se cifran con AES-256-GCM usando una contraseña que no se almacena en el archivo. Al sobrescribir una partida se conserva su copia cifrada `.bak`.
