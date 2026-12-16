@@ -1,5 +1,9 @@
+<<<<<<< Updated upstream:items/chest/Chest.java
 package items.chest;
 
+=======
+package chest;
+>>>>>>> Stashed changes:chest/Chest.java
 import items.crystals.*;
 import items.weapon.Weapon;
 import items.weapon.sniper.*;

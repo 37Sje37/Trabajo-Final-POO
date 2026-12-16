@@ -3,6 +3,7 @@ package characters;
 import effect.Effect;
 import items.crystals.Crystal;
 import items.weapon.Weapon;
+import static ornaments.Colors.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -202,11 +203,11 @@ public class GameCharacter {
 
     public void useCrystal(int slotIndex) {
         if (!this.canAttack) {
-            System.out.println(this.name + " cannot use crystals this turn!");
+            System.out.println(BRIGHT_RED + this.name + " cannot use crystals this turn!");
             return;
         }
         if (slotIndex < 0 || slotIndex >= this.crystals.length || this.crystals[slotIndex] == null) {
-            System.out.println("No crystal in that slot!");
+            System.out.println(GRAY + "No crystal in that slot!");
             return;
         }
         this.crystals[slotIndex].activate(this);
@@ -230,9 +231,9 @@ public class GameCharacter {
         System.out.println(this.name + "'s Crystals:");
         for (int i = 0; i < this.crystals.length; i++) {
             if (this.crystals[i] != null) {
-                System.out.println("  Slot " + (i + 1) + ": " + this.crystals[i].toString());
+                System.out.println(GREEN + "  Slot " + (i + 1) + ": " + this.crystals[i].toString());
             } else {
-                System.out.println("  Slot " + (i + 1) + ": [Empty]");
+                System.out.println(RED + "  Slot " + (i + 1) + ": [Empty]");
             }
         }
     }
@@ -287,8 +288,10 @@ public class GameCharacter {
     @Override
     public String toString() {
         String weaponName = (this.equippedWeapon != null) ? this.equippedWeapon.getName() : "None";
-        return "Lv." + this.level + " " + this.name + "\tLife: " + this.currentHealth + "/" + this.maxHealth + " HP" +
-                "\tDamage: " + this.baseDamage + "\tWeapon: " + weaponName +
-                "\tXP: " + this.xp + "/" + this.xpToNextLevel;
+        return GOLD + "Lv." + this.level + " " + BRIGHT_WHITE + this.name +
+                GRAY + "\tLife: " + BRIGHT_GREEN + this.currentHealth + "/" + this.maxHealth + " HP" +
+                GRAY + "\tDamage: " + CRIMSON + this.baseDamage +
+                GRAY + "\tWeapon: " + CYAN + weaponName +
+                GRAY + "\tXP: " + BRIGHT_YELLOW + this.xp + "/" + this.xpToNextLevel + RESET;
     }
 }

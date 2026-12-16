@@ -2,6 +2,8 @@ package effect;
 
 import characters.GameCharacter;
 
+import static ornaments.Colors.GREEN;
+
 public class Heal extends Effect{
 
     private int heal;
@@ -26,6 +28,6 @@ public class Heal extends Effect{
 
     @Override
     public String toString() {
-        return super.toString() + "\tHeals:" + this.heal ;
+        return super.toString() + GREEN + "\tHeals:" + this.heal ;
     }
 }

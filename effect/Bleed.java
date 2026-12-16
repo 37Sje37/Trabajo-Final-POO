@@ -2,6 +2,8 @@ package effect;
 
 import characters.GameCharacter;
 
+import static ornaments.Colors.RED;
+
 public class Bleed extends Effect{
 
     private final double healthPercentage; //este efecto quita en funcion de vida maxima
@@ -26,7 +28,7 @@ public class Bleed extends Effect{
 
     @Override
     public String toString(){
-        return super.toString() + "\t Burning Damage: " + this.healthPercentage;
+        return super.toString() + RED + "\t Burning Damage: " + this.healthPercentage;
     }
 
 }

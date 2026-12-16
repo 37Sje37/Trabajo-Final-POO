@@ -2,6 +2,8 @@ package effect;
 
 import characters.GameCharacter;
 
+import static ornaments.Colors.ORANGE;
+
 public class Burn extends Effect{
 
     private final int damageBurning;  //este efecto quita un daño concreto
@@ -24,7 +26,7 @@ public class Burn extends Effect{
 
     @Override
     public String toString(){
-        return super.toString() + "\t Burning Damage: " + this.damageBurning;
+        return super.toString() + ORANGE +  "\t Burning Damage: " + this.damageBurning;
      }
 
 

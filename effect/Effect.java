@@ -2,6 +2,8 @@ package effect;
 
 import characters.GameCharacter;
 
+import static ornaments.Colors.*;
+
 public abstract class Effect {
     protected final String name;
     protected int remainingTurns;
@@ -29,8 +31,9 @@ public abstract class Effect {
         return remainingTurns;
     }
 
- @Override
-    public String toString(){
-        return "Name:" + this.name + "Remaining turns:" +this.remainingTurns;
+    @Override
+    public String toString() {
+        return GRAY + "Name: " + VIOLET + this.name +
+                GRAY + " | Remaining turns: " + GOLD + this.remainingTurns + RESET;
     }
 }
