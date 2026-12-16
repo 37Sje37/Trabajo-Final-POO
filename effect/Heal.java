@@ -7,8 +7,16 @@ public class Heal extends Effect{
     private int heal;
 
     public Heal(){
-        super("Heal", 1);
-        this.heal = 50;
+        this(1, 50);
+    }
+
+    public Heal(int remainingTurns, int heal) {
+        super("Heal", remainingTurns);
+        this.heal = heal;
+    }
+
+    public int getHeal() {
+        return this.heal;
     }
 
     @Override

@@ -1,81 +1,103 @@
 package game.save;
 
 import characters.GameCharacter;
-import characters.enemies.Enemy;
-import effect.Drain;
-import effect.Effect;
-import items.crystals.Crystal;
-import items.weapon.Weapon;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
+import characters.enemies.*;
+import characters.enemies.factory.EnemyFactory;
+import characters.enemies.world1.*;
+import characters.enemies.world2.*;
+import characters.enemies.world3.*;
+import characters.playable.*;
+import effect.*;
+import items.crystals.*;
+import items.weapon.*;
+import items.weapon.sniper.*;
+import items.weapon.staff.*;
+import items.weapon.sword.*;
 
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.nio.charset.StandardCharsets;
+import java.io.*;
 import java.security.GeneralSecurityException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public final class GameSaveManager {
 
-    private static final int SAVE_VERSION = 1;
-    private static final long MAX_SAVE_BYTES = 4 * 1024 * 1024;
-    private static final Gson GSON = new GsonBuilder().serializeNulls().create();
-    private final SaveCipher cipher = new SaveCipher();
-    public void save(File file, char[] password, List<GameCharacter> party, int world, int stage,
-                     boolean inCombat, List<Enemy> enemies, int actorIndex, boolean effectsProcessed)
-            throws SaveException {
-        GameData data;
-        try {
-            data = capture(party, world, stage, inCombat, enemies, actorIndex, effectsProcessed);
-            validate(data);
-        } catch (RuntimeException e) {
-            throw new SaveException("Could not capture the game state.", e);
-        } catch (SaveException e) {
-            throw e;
+    private static final int SAVE_VERSION = 2;                  //Indicar la versión del guardado
+    private static final int MAX_SAVE_BYTES = 4 * 1024 * 1024;  //Establecer el tamaño máximo permitido: 4 MB
+    private final SaveCipher cipher = new SaveCipher();         //Crear un objeto de cifrado para cifrar el save con la contraseña
+
+    //Recibir todos los datos necesarios para guardar el estado actual de la partida
+    public void save(File file, char[] password, List<GameCharacter> party, int world, int stage, boolean inCombat, List<Enemy> enemies, int actorIndex, boolean effectsProcessed) throws SaveException {
+        //Comprobar que se haya seleccionado un archivo donde guardar la partida
+        //En principio esto no debería de aparecer, pero por si acaso
+        if (file == null) {
+            throw new SaveException("No file was selected for saving");
         }
 
-        String json;
-        try {
-            json = GSON.toJson(data);
-        } catch (RuntimeException e) {
-            throw new SaveException("Could not serialize the game state.", e);
-        }
+        //Comprobar que los datos de la partida sean válidos antes de guardarlos
+        checkGameState(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed);
 
-        byte[] encrypted;
         try {
-            encrypted = cipher.encrypt(json.getBytes(StandardCharsets.UTF_8), password);
+            //Crear un espacio temporal en memoria para almacenar los datos de la partida
+            ByteArrayOutputStream memory = new ByteArrayOutputStream();
+
+            //Permitir escribir diferentes tipos de datos directamente sobre el espacio de memoria de antes
+            DataOutputStream data = new DataOutputStream(memory);
+
+            //Guardar los datos generales de la partida en un orden concreto
+            data.writeInt(SAVE_VERSION);
+            data.writeInt(world);
+            data.writeInt(stage);
+            data.writeBoolean(inCombat);
+            data.writeInt(actorIndex);
+            data.writeBoolean(effectsProcessed);
+
+            //Guardar la cantidad de personajes que forman la party
+            data.writeInt(party.size());
+
+            //Recorrer la party y guardar los datos de cada personaje
+            for (GameCharacter character : party) {
+                writeCharacter(data, character, false, party, enemies);
+            }
+
+            //Guardar la cantidad de enemigos de la partida
+            data.writeInt(enemies.size());
+
+            //Recorrer la lista de enemigos y guardar los datos de cada uno
+            for (Enemy enemy : enemies) {
+                writeCharacter(data, enemy, true, party, enemies);
+            }
+
+            //Cerrar el flujo de escritura para terminar de almacenar los datos
+            data.close();
+
+            //Obtener todos los bytes almacenados en memoria y transformarlos mediante la contraseña
+            byte[] encrypted = cipher.encrypt(memory.toByteArray(), password);
+
+            //Escribir los bytes transformados en el archivo de guardado
+            writeFile(file, encrypted);
+
         } catch (GeneralSecurityException e) {
-            throw new SaveException("Could not encrypt the save file.", e);
+            //Convertir el error producido al transformar los datos en una excepción del sistema de guardado
+            throw new SaveException(e.getMessage(), e);
+
+        } catch (IOException e) {
+            //Informar de cualquier problema producido durante la escritura de los datos
+            throw new SaveException("No se pudo escribir la partida.", e);
         }
-        writeAtomically(file, encrypted);
     }
 
     public LoadedGame load(File file, char[] password) throws SaveException {
         if (file == null) {
-            throw new SaveException("No save file was selected.");
+            throw new SaveException("No se seleccionó un archivo para cargar.");
         }
+
         File source = file;
-        if (!source.exists()) {
+        if (!source.isFile()) {
             File backup = backupFile(file);
-            if (!backup.exists()) {
-                throw new SaveException("No saved game found.");
+            if (!backup.isFile()) {
+                throw new SaveException("No se encontró la partida guardada.");
             }
             source = backup;
         }
-
         return loadFromFile(source, password);
     }
 
@@ -85,51 +107,476 @@ public final class GameSaveManager {
 
     public LoadedGame loadBackup(File file, char[] password) throws SaveException {
         if (file == null) {
-            throw new SaveException("No save file was selected.");
+            throw new SaveException("No se seleccionó un archivo para cargar.");
         }
         File backup = backupFile(file);
         if (!backup.isFile()) {
-            throw new SaveException("No backup file found.");
+            throw new SaveException("No se encontró una copia de seguridad.");
         }
         return loadFromFile(backup, password);
     }
 
-    private LoadedGame loadFromFile(File source, char[] password) throws SaveException {
+    private LoadedGame loadFromFile(File file, char[] password) throws SaveException {
         try {
-            long fileSize = source.length();
-            if (fileSize > MAX_SAVE_BYTES) {
-                throw new SaveException("Save file is too large.");
+            byte[] encrypted = readFile(file);
+            byte[] plaintext = cipher.decrypt(encrypted, password);
+            return readGame(plaintext);
+        } catch (GeneralSecurityException e) {
+            throw new SaveException(e.getMessage(), e);
+        } catch (IOException e) {
+            throw new SaveException("El archivo está dañado o no tiene un formato válido.", e);
+        }
+    }
+
+    private void writeCharacter(DataOutputStream data, GameCharacter character, boolean enemy,
+                                List<GameCharacter> party, List<Enemy> enemies)
+            throws IOException, SaveException {
+        data.writeUTF(character.getClass().getSimpleName());
+        data.writeUTF(character.getName());
+        data.writeInt(character.getLevel());
+        data.writeInt(character.getXp());
+        data.writeInt(character.getCurrentHealth());
+        data.writeInt(character.getMaxHealth());
+        data.writeInt(character.getBaseDamage());
+        data.writeInt(character.getArmour());
+        data.writeBoolean(character.getCanAttack());
+
+        writeWeapon(data, character.getEquippedWeapon());
+        for (int i = 0; i < 2; i++) {
+            writeCrystal(data, character.getCrystal(i));
+        }
+
+        List<Effect> effects = character.getActiveEffects();
+        data.writeInt(effects.size());
+        for (Effect effect : effects) {
+            writeEffect(data, effect, party, enemies);
+        }
+
+        if (enemy && character instanceof BossEnemy) {
+            BossEnemy boss = (BossEnemy) character;
+            data.writeBoolean(boss.isEnraged());
+            data.writeInt(boss.getTurnCounter());
+        }
+        if (enemy && character instanceof TankEnemy) {
+            TankEnemy tank = (TankEnemy) character;
+            data.writeInt(tank.getBaseArmourValue());
+            data.writeBoolean(tank.isFortified());
+        }
+    }
+
+    private SavedCharacter readCharacter(DataInputStream data, boolean enemy)
+            throws IOException, SaveException {
+        String type = data.readUTF();
+        String name = data.readUTF();
+        int level = data.readInt();
+        int experience = data.readInt();
+        int health = data.readInt();
+        int maxHealth = data.readInt();
+        int damage = data.readInt();
+        int armour = data.readInt();
+        boolean canAttack = data.readBoolean();
+
+        GameCharacter character;
+        if (enemy) {
+            character = createEnemy(type, level);
+        } else {
+            character = createPlayer(type, name, level);
+            if (level < 1 || experience < 0 || experience >= 100 * level) {
+                throw new SaveException("El nivel o la experiencia del personaje no son válidos.");
             }
-            if (fileSize == 0) {
-                throw new SaveException("Save file is empty.");
+            character.setProgress(level, experience);
+        }
+        character.setName(name);
+        if (enemy) {
+            restoreExperience(character, experience);
+        }
+        character.setMaxHealth(maxHealth);
+        character.setCurrentHealth(health);
+        character.setBaseDamage(damage);
+        character.setArmour(armour);
+        character.setCanAttack(canAttack);
+
+        Weapon weapon = readWeapon(data);
+        if (weapon != null) {
+            character.equipWeapon(weapon);
+        }
+        for (int i = 0; i < 2; i++) {
+            character.setCrystal(i, readCrystal(data));
+        }
+
+        SavedCharacter saved = new SavedCharacter(character);
+        int effectCount = readCount(data, "efecto");
+        for (int i = 0; i < effectCount; i++) {
+            saved.effects.add(readEffect(data));
+        }
+
+        if (enemy && character instanceof BossEnemy) {
+            BossEnemy boss = (BossEnemy) character;
+            boss.setEnraged(data.readBoolean());
+            boss.setTurnCounter(data.readInt());
+        }
+        if (enemy && character instanceof TankEnemy) {
+            TankEnemy tank = (TankEnemy) character;
+            tank.setBaseArmourValue(data.readInt());
+            tank.setFortified(data.readBoolean());
+        }
+        return saved;
+    }
+
+    private void writeWeapon(DataOutputStream data, Weapon weapon) throws IOException {
+        if (weapon == null) {
+            data.writeUTF("");
+            return;
+        }
+
+        data.writeUTF(weapon.getClass().getSimpleName());
+        data.writeInt(weapon.getLevel());
+        if (weapon instanceof Sword) {
+            data.writeInt(((Sword) weapon).getSharpness());
+        } else if (weapon instanceof Staff) {
+            data.writeInt(((Staff) weapon).getCurrentMana());
+        } else if (weapon instanceof SniperRifle) {
+            data.writeInt(((SniperRifle) weapon).getCurrentAmmo());
+        }
+    }
+
+    private Weapon readWeapon(DataInputStream data) throws IOException, SaveException {
+        String type = data.readUTF();
+        if (type.isEmpty()) {
+            return null;
+        }
+
+        int level = data.readInt();
+        int condition = data.readInt();
+        Weapon weapon;
+
+        switch (type) {
+            case "AnnealBlade": weapon = new AnnealBlade(condition, level); break;
+            case "BronzeSword": weapon = new BronzeSword(condition, level); break;
+            case "Elucidator": weapon = new Elucidator(condition, level); break;
+            case "LambentLight": weapon = new LambentLight(condition, level); break;
+            case "OakStaff": weapon = new OakStaff(); break;
+            case "AbyssalStaff": weapon = new AbyssalStaff(level); break;
+            case "SalamanderStaff": weapon = new SalamanderStaff(level); break;
+            case "SilveryEternity": weapon = new SilveryEternity(level); break;
+            case "AMRTiamat": weapon = new AMRTiamat(level); break;
+            case "HecateII": weapon = new HecateII(level); break;
+            case "L115A3": weapon = new L115A3(level); break;
+            case "RustedRifle": weapon = new RustedRifle(); break;
+            default:
+                throw new SaveException("El arma guardada no es compatible: " + type);
+        }
+        weapon.setLevel(level);
+        if (weapon instanceof Staff) {
+            ((Staff) weapon).rechargeMana(condition - ((Staff) weapon).getManaMax());
+        } else if (weapon instanceof SniperRifle) {
+            ((SniperRifle) weapon).setCurrentAmmo(condition);
+        }
+        return weapon;
+    }
+
+    private void writeCrystal(DataOutputStream data, Crystal crystal) throws IOException {
+        if (crystal == null) {
+            data.writeUTF("");
+            return;
+        }
+        data.writeUTF(crystal.getClass().getSimpleName());
+        data.writeInt(crystal.getLevel());
+    }
+
+    private Crystal readCrystal(DataInputStream data) throws IOException, SaveException {
+        String type = data.readUTF();
+        if (type.isEmpty()) {
+            return null;
+        }
+
+        int level = data.readInt();
+        switch (type) {
+            case "BandageCrystal": return new BandageCrystal(level);
+            case "CoffeeCrystal": return new CoffeeCrystal(level);
+            case "FrostCrystal": return new FrostCrystal(level);
+            case "HealingCrystal": return new HealingCrystal(level);
+            case "PowerCrystal": return new PowerCrystal(level);
+            case "WeaponCrystal": return new WeaponCrystal(level);
+            default:
+                throw new SaveException("El cristal guardado no es compatible: " + type);
+        }
+    }
+
+    private void writeEffect(DataOutputStream data, Effect effect, List<GameCharacter> party,
+                             List<Enemy> enemies) throws IOException, SaveException {
+        data.writeUTF(effect.getClass().getSimpleName());
+        data.writeInt(effect.getRemainingTurns());
+
+        if (effect instanceof AttackBoost) {
+            AttackBoost boost = (AttackBoost) effect;
+            data.writeDouble(boost.getBoostPercentage());
+            data.writeInt(boost.getAddedDamage());
+            data.writeBoolean(boost.isApplied());
+        } else if (effect instanceof Bleed) {
+            double percentage = ((Bleed) effect).getHealthPorcentage();
+            data.writeInt((int) Math.round(percentage * 100));
+        } else if (effect instanceof Burn) {
+            data.writeInt(((Burn) effect).getDamageBurning());
+        } else if (effect instanceof Drain) {
+            Drain drain = (Drain) effect;
+            int[] owner = findCharacter(drain.getCaster(), party, enemies);
+            if (owner == null) {
+                throw new SaveException("No se encontró el personaje que aplica Drain.");
             }
-            byte[] encrypted = readFile(source);
-            String json = new String(cipher.decrypt(encrypted, password), StandardCharsets.UTF_8);
-            GameData data = GSON.fromJson(json, GameData.class);
-            validate(data);
-            return restore(data);
-        } catch (SaveException e) {
-            throw e;
-        } catch (IOException | GeneralSecurityException | ReflectiveOperationException | RuntimeException e) {
-            throw new SaveException("Save file corrupted, modified, or password is incorrect.", e);
+            data.writeBoolean(owner[0] == 1);
+            data.writeInt(owner[1]);
+            data.writeInt(drain.getDamageDealt());
+            data.writeDouble(drain.getDrainPercentage());
+        } else if (effect instanceof Heal) {
+            data.writeInt(((Heal) effect).getHeal());
+        } else if (!(effect instanceof Fatigue)
+                && !(effect instanceof Paralysis)
+                && !(effect instanceof Tetaunus)) {
+            throw new SaveException("El efecto no es compatible: " + effect.getClass().getSimpleName());
+        }
+    }
+
+    private SavedEffect readEffect(DataInputStream data) throws IOException {
+        SavedEffect effect = new SavedEffect();
+        effect.type = data.readUTF();
+        effect.turns = data.readInt();
+
+        if (effect.type.equals("AttackBoost")) {
+            effect.percentage = data.readDouble();
+            effect.amount = data.readInt();
+            effect.applied = data.readBoolean();
+        } else if (effect.type.equals("Bleed")) {
+            effect.amount = data.readInt();
+        } else if (effect.type.equals("Burn")) {
+            effect.amount = data.readInt();
+        } else if (effect.type.equals("Drain")) {
+            effect.enemyCaster = data.readBoolean();
+            effect.casterIndex = data.readInt();
+            effect.amount = data.readInt();
+            effect.percentage = data.readDouble();
+        } else if (effect.type.equals("Heal")) {
+            effect.amount = data.readInt();
+        }
+        return effect;
+    }
+
+    private Effect createEffect(SavedEffect saved, List<GameCharacter> party, List<Enemy> enemies)
+            throws SaveException {
+        if (saved.turns < 0) {
+            throw new SaveException("El efecto guardado tiene una duración incorrecta.");
+        }
+
+        switch (saved.type) {
+            case "AttackBoost": return new AttackBoost(saved.turns, saved.percentage, saved.amount, saved.applied);
+            case "Bleed": return new Bleed(saved.turns, saved.amount);
+            case "Burn": return new Burn(saved.turns, saved.amount);
+            case "Drain":
+                GameCharacter caster;
+                if (saved.enemyCaster) {
+                    if (saved.casterIndex < 0 || saved.casterIndex >= enemies.size()) {
+                        throw new SaveException("No se encontró el enemigo que aplica Drain.");
+                    }
+                    caster = enemies.get(saved.casterIndex);
+                } else {
+                    if (saved.casterIndex < 0 || saved.casterIndex >= party.size()) {
+                        throw new SaveException("No se encontró el personaje que aplica Drain.");
+                    }
+                    caster = party.get(saved.casterIndex);
+                }
+                Drain drain = new Drain(caster, saved.amount, saved.percentage);
+                if (saved.turns == 0) {
+                    drain.decreaseTurn();
+                } else if (saved.turns != 1) {
+                    throw new SaveException("La duración del efecto Drain no es válida.");
+                }
+                return drain;
+            case "Fatigue": return new Fatigue(saved.turns);
+            case "Paralysis": return new Paralysis(saved.turns);
+            case "Heal": return new Heal(saved.turns, saved.amount);
+            case "Tetaunus": return new Tetaunus(saved.turns);
+            default:
+                throw new SaveException("El efecto guardado no es compatible: " + saved.type);
+        }
+    }
+
+    private int[] findCharacter(GameCharacter character, List<GameCharacter> party, List<Enemy> enemies) {
+        for (int i = 0; i < party.size(); i++) {
+            if (party.get(i) == character) {
+                return new int[]{0, i};
+            }
+        }
+        for (int i = 0; i < enemies.size(); i++) {
+            if (enemies.get(i) == character) {
+                return new int[]{1, i};
+            }
+        }
+        return null;
+    }
+
+    private GameCharacter createPlayer(String type, String name, int level) throws SaveException {
+        GameCharacter character;
+        switch (type) {
+            case "Asuna": character = new Asuna(name); break;
+            case "Heathcliff": character = new Heathcliff(name); break;
+            case "Kirito": character = new Kirito(name); break;
+            case "Klein": character = new Klein(name); break;
+            case "GameCharacter": character = new GameCharacter(name, 1, 0, 0, level); break;
+            default:
+                throw new SaveException("El personaje guardado no es compatible: " + type);
+        }
+
+        return character;
+    }
+
+    private Enemy createEnemy(String type, int level) throws SaveException {
+        switch (type) {
+            case "DireWolf": return new DireWolf(level);
+            case "ForestSpider": return new ForestSpider(level);
+            case "IllfangBoss": return new IllfangBoss(level);
+            case "IllfangKoboldLord": return new IllfangKoboldLord(level);
+            case "Kobold": return new Kobold(level);
+            case "KoboldArcher": return new KoboldArcher(level);
+            case "RuinKoboldSentinel": return new RuinKoboldSentinel(level, 1);
+            case "CrystalGolem": return new CrystalGolem(level, 1);
+            case "GleamEyes": return new GleamEyes(level);
+            case "GleamEyesBoss": return new GleamEyesBoss(level);
+            case "SalamanderMage": return new SalamanderMage(level);
+            case "HeathcliffBoss": return new HeathcliffBoss(level);
+            case "HeathcliffPaladin": return new HeathcliffPaladin(level);
+            case "RoyalPaladinGuard": return new RoyalPaladinGuard(level, 1);
+            case "SkullReaper": return new SkullReaper(level);
+            default:
+                throw new SaveException("El enemigo guardado no es compatible: " + type);
+        }
+    }
+
+    private void restoreExperience(GameCharacter character, int experience) throws SaveException {
+        if (experience < 0 || experience >= character.getXpToNextLevel()) {
+            throw new SaveException("La experiencia guardada no es válida.");
+        }
+        character.gainXp(experience);
+    }
+
+    private LoadedGame readGame(byte[] plaintext) throws IOException, SaveException {
+        DataInputStream data = new DataInputStream(new ByteArrayInputStream(plaintext));
+        int version = data.readInt();
+        int world = data.readInt();
+        int stage = data.readInt();
+        boolean inCombat = data.readBoolean();
+        int actorIndex = data.readInt();
+        boolean effectsProcessed = data.readBoolean();
+
+        if (version != SAVE_VERSION) {
+            throw new SaveException("La versión del archivo guardado no es compatible.");
+        }
+
+        int partyCount = readCount(data, "personaje");
+        if (partyCount < 1 || partyCount > 4) {
+            throw new SaveException("El número de personajes guardado no es válido.");
+        }
+        List<SavedCharacter> savedParty = new ArrayList<>();
+        for (int i = 0; i < partyCount; i++) {
+            savedParty.add(readCharacter(data, false));
+        }
+
+        int enemyCount = readCount(data, "enemigo");
+        if (enemyCount > 3) {
+            throw new SaveException("El número de enemigos guardado no es válido.");
+        }
+        List<SavedCharacter> savedEnemies = new ArrayList<>();
+        for (int i = 0; i < enemyCount; i++) {
+            savedEnemies.add(readCharacter(data, true));
+        }
+
+        List<GameCharacter> party = new ArrayList<>();
+        for (SavedCharacter saved : savedParty) {
+            party.add(saved.character);
+        }
+        List<Enemy> enemies = new ArrayList<>();
+        for (SavedCharacter saved : savedEnemies) {
+            enemies.add((Enemy) saved.character);
+        }
+
+        restoreEffects(savedParty, party, enemies);
+        restoreEffects(savedEnemies, party, enemies);
+        checkGameState(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed);
+
+        if (data.available() != 0) {
+            throw new SaveException("El archivo guardado contiene datos inesperados.");
+        }
+        return new LoadedGame(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed);
+    }
+
+    private void restoreEffects(List<SavedCharacter> savedCharacters, List<GameCharacter> party,
+                               List<Enemy> enemies) throws SaveException {
+        for (SavedCharacter saved : savedCharacters) {
+            for (SavedEffect savedEffect : saved.effects) {
+                saved.character.getActiveEffects().add(createEffect(savedEffect, party, enemies));
+            }
+        }
+    }
+
+    private int readCount(DataInputStream data, String kind) throws IOException, SaveException {
+        int count = data.readInt();
+        if (count < 0 || count > 100) {
+            throw new SaveException("La cantidad de " + kind + " guardados no es válida.");
+        }
+        return count;
+    }
+
+    private void checkGameState(List<GameCharacter> party, List<Enemy> enemies, int world, int stage, boolean inCombat, int actorIndex, boolean effectsProcessed) throws SaveException {
+
+        if (party == null || party.isEmpty() || party.size() > 4 || enemies == null
+                || world < 1 || world > EnemyFactory.WORLD_COUNT
+                || stage < 1 || stage > EnemyFactory.STAGES_PER_WORLD) {
+            throw new SaveException("El estado de la partida no es válido.");
+        }
+        if (inCombat) {
+            if (enemies.isEmpty() || enemies.size() > 3 || actorIndex < 0 || actorIndex >= party.size()) {
+                throw new SaveException("El estado del combate no es válido.");
+            }
+        } else if (!enemies.isEmpty() || actorIndex != 0 || effectsProcessed) {
+            throw new SaveException("El estado de exploración no es válido.");
+        }
+    }
+
+    private void writeFile(File file, byte[] bytes) throws IOException {
+        File destination = file.getAbsoluteFile();
+        File directory = destination.getParentFile();
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new IOException("No se pudo crear la carpeta de guardado.");
+        }
+
+        if (destination.exists()) {
+            copyFile(destination, backupFile(destination));
+        }
+
+        BufferedOutputStream output = new BufferedOutputStream(new FileOutputStream(destination));
+        try {
+            output.write(bytes);
+        } finally {
+            output.close();
         }
     }
 
     private byte[] readFile(File file) throws IOException {
-        try (BufferedInputStream input = new BufferedInputStream(new FileInputStream(file));
-             ByteArrayOutputStream output = new ByteArrayOutputStream((int) Math.min(file.length(), 8192))) {
-            byte[] buffer = new byte[8192];
-            int totalBytes = 0;
+        if (file.length() > MAX_SAVE_BYTES) {
+            throw new IOException("El archivo guardado es demasiado grande.");
+        }
+
+        BufferedInputStream input = new BufferedInputStream(new FileInputStream(file));
+        ByteArrayOutputStream memory = new ByteArrayOutputStream();
+        try {
+            byte[] buffer = new byte[4096];
             int bytesRead;
             while ((bytesRead = input.read(buffer)) != -1) {
-                totalBytes += bytesRead;
-                if (totalBytes > MAX_SAVE_BYTES) {
-                    throw new IOException("Save file is too large.");
-                }
-                output.write(buffer, 0, bytesRead);
+                memory.write(buffer, 0, bytesRead);
             }
-            return output.toByteArray();
+        } finally {
+            input.close();
         }
+        return memory.toByteArray();
     }
 
     private File backupFile(File file) {
@@ -137,527 +584,37 @@ public final class GameSaveManager {
     }
 
     private void copyFile(File source, File destination) throws IOException {
-        try (BufferedInputStream input = new BufferedInputStream(new FileInputStream(source));
-             FileOutputStream fileOutput = new FileOutputStream(destination);
-             BufferedOutputStream output = new BufferedOutputStream(fileOutput)) {
-            byte[] buffer = new byte[8192];
+        BufferedInputStream input = new BufferedInputStream(new FileInputStream(source));
+        BufferedOutputStream output = new BufferedOutputStream(new FileOutputStream(destination));
+        try {
+            byte[] buffer = new byte[4096];
             int bytesRead;
             while ((bytesRead = input.read(buffer)) != -1) {
                 output.write(buffer, 0, bytesRead);
             }
-            output.flush();
-            fileOutput.getFD().sync();
-        }
-    }
-
-    private GameData capture(List<GameCharacter> party, int world, int stage, boolean inCombat,
-                             List<Enemy> enemies, int actorIndex, boolean effectsProcessed) throws SaveException {
-        GameData data = new GameData();
-        data.version = SAVE_VERSION;
-        data.world = world;
-        data.stage = stage;
-        data.inCombat = inCombat;
-        data.actorIndex = actorIndex;
-        data.effectsProcessed = effectsProcessed;
-        data.party = new ArrayList<>();
-        data.enemies = new ArrayList<>();
-
-        for (GameCharacter character : party) {
-            data.party.add(captureCharacter(character, party, enemies));
-        }
-        for (Enemy enemy : enemies) {
-            EnemyData enemyData = new EnemyData();
-            enemyData.character = captureCharacter(enemy, party, enemies);
-            enemyData.level = enemy.getLevel();
-            enemyData.xpReward = enemy.getXpReward();
-            enemyData.fields = captureFields(enemy, GameCharacter.class, true);
-            data.enemies.add(enemyData);
-        }
-        return data;
-    }
-
-    private CharacterData captureCharacter(GameCharacter character, List<GameCharacter> party,
-                                            List<Enemy> enemies) throws SaveException {
-        CharacterData data = new CharacterData();
-        data.type = character.getClass().getName();
-        data.name = character.getName();
-        data.currentHealth = character.getCurrentHealth();
-        data.maxHealth = character.getMaxHealth();
-        data.baseDamage = character.getBaseDamage();
-        data.armour = character.getArmour();
-        data.level = readField(GameCharacter.class, "level", character, Integer.class);
-        data.xp = character.getXp();
-        data.xpToNextLevel = character.getXpToNextLevel();
-        data.canAttack = character.getCanAttack();
-        data.weapon = captureObject(character.getEquippedWeapon());
-        data.crystals = new ObjectData[2];
-
-        Crystal[] crystals = readField(GameCharacter.class, "crystals", character, Crystal[].class);
-        if (crystals == null || crystals.length != data.crystals.length) {
-            throw new SaveException("Invalid crystal inventory.");
-        }
-        for (int i = 0; i < crystals.length; i++) {
-            data.crystals[i] = captureObject(crystals[i]);
-        }
-
-        data.effects = new ArrayList<>();
-        for (Effect effect : character.getActiveEffects()) {
-            data.effects.add(captureEffect(effect, party, enemies));
-        }
-        data.fields = character instanceof Enemy
-                ? new LinkedHashMap<>()
-                : captureFields(character, GameCharacter.class, false);
-        return data;
-    }
-
-    private EffectData captureEffect(Effect effect, List<GameCharacter> party, List<Enemy> enemies)
-            throws SaveException {
-        EffectData data = new EffectData();
-        data.type = effect.getClass().getName();
-        data.name = effect.getName();
-        data.remainingTurns = effect.getRemainingTurns();
-        data.fields = captureFields(effect, Effect.class, true);
-
-        if (effect instanceof Drain drain) {
-            GameCharacter caster = readField(Drain.class, "caster", drain, GameCharacter.class);
-            data.casterSide = findSide(caster);
-            data.casterIndex = findIndex(caster, data.casterSide, party, enemies);
-            if (data.casterIndex < 0) {
-                throw new SaveException("Could not resolve a status effect owner.");
-            }
-        }
-        return data;
-    }
-
-    private String findSide(GameCharacter character) throws SaveException {
-        if (character == null) {
-            throw new SaveException("Invalid status effect owner.");
-        }
-        return character instanceof Enemy ? "enemy" : "party";
-    }
-
-    private int findIndex(GameCharacter character, String side, List<GameCharacter> party, List<Enemy> enemies) {
-        List<? extends GameCharacter> members = side.equals("enemy") ? enemies : party;
-        for (int i = 0; i < members.size(); i++) {
-            if (members.get(i) == character) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private ObjectData captureObject(Object object) throws SaveException {
-        if (object == null) {
-            return null;
-        }
-        ObjectData data = new ObjectData();
-        data.type = object.getClass().getName();
-        data.fields = captureFields(object, Object.class, false);
-        return data;
-    }
-
-    private Map<String, JsonElement> captureFields(Object object, Class<?> stopBefore, boolean skipCaster)
-            throws SaveException {
-        Map<String, JsonElement> values = new LinkedHashMap<>();
-        for (Class<?> type = object.getClass(); type != stopBefore && type != Object.class; type = type.getSuperclass()) {
-            for (Field field : type.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()
-                        || (skipCaster && type == Drain.class && field.getName().equals("caster"))) {
-                    continue;
-                }
-                if (!isSimpleType(field.getType())) {
-                    throw new SaveException("Unsupported saved field: " + type.getName() + "." + field.getName());
-                }
-                try {
-                    field.setAccessible(true);
-                    values.put(fieldKey(type, field), GSON.toJsonTree(field.get(object), field.getGenericType()));
-                } catch (IllegalAccessException | RuntimeException e) {
-                    throw new SaveException("Could not read saved object state.", e);
-                }
-            }
-        }
-        return values;
-    }
-
-    private LoadedGame restore(GameData data) throws ReflectiveOperationException, SaveException {
-        List<GameCharacter> party = new ArrayList<>();
-        List<Enemy> enemies = new ArrayList<>();
-
-        for (CharacterData characterData : data.party) {
-            party.add(restoreCharacterBase(characterData, false));
-        }
-        for (EnemyData enemyData : data.enemies) {
-            GameCharacter character = restoreCharacterBase(enemyData.character, true);
-            Enemy enemy = (Enemy) character;
-            restoreFields(enemy, enemyData.fields, GameCharacter.class);
-            enemies.add(enemy);
-        }
-
-        for (int i = 0; i < data.party.size(); i++) {
-            restoreCharacterContents(party.get(i), data.party.get(i), party, enemies);
-        }
-        for (int i = 0; i < data.enemies.size(); i++) {
-            restoreCharacterContents(enemies.get(i), data.enemies.get(i).character, party, enemies);
-        }
-
-        return new LoadedGame(party, enemies, data.world, data.stage, data.inCombat,
-                data.actorIndex, data.effectsProcessed);
-    }
-
-    private GameCharacter restoreCharacterBase(CharacterData data, boolean enemy)
-            throws ReflectiveOperationException, SaveException {
-        Class<? extends GameCharacter> type = resolveClass(data.type, GameCharacter.class,
-                enemy ? "characters.enemies." : "characters.");
-        if (enemy != Enemy.class.isAssignableFrom(type)) {
-            throw new SaveException("Character type does not match the saved party.");
-        }
-
-        GameCharacter character;
-        if (type == GameCharacter.class) {
-            character = new GameCharacter(data.name, data.maxHealth, data.baseDamage, data.armour);
-        } else {
-            character = (GameCharacter) instantiate(type, data.name, data.level, 0.0, null);
-        }
-
-        setField(GameCharacter.class, "name", character, data.name);
-        setField(GameCharacter.class, "currentHealth", character, data.currentHealth);
-        setField(GameCharacter.class, "maxHealth", character, data.maxHealth);
-        setField(GameCharacter.class, "baseDamage", character, data.baseDamage);
-        setField(GameCharacter.class, "armour", character, data.armour);
-        setField(GameCharacter.class, "level", character, data.level);
-        setField(GameCharacter.class, "xp", character, data.xp);
-        setField(GameCharacter.class, "xpToNextLevel", character, data.xpToNextLevel);
-        setField(GameCharacter.class, "canAttack", character, data.canAttack);
-        setField(GameCharacter.class, "equippedWeapon", character,
-                restoreWeapon(data.weapon));
-        setField(GameCharacter.class, "activeEffects", character, new ArrayList<Effect>());
-        setField(GameCharacter.class, "crystals", character, new Crystal[2]);
-        restoreFields(character, data.fields, GameCharacter.class);
-        return character;
-    }
-
-    private void restoreCharacterContents(GameCharacter character, CharacterData data,
-                                          List<GameCharacter> party, List<Enemy> enemies)
-            throws ReflectiveOperationException, SaveException {
-        Crystal[] crystals = new Crystal[2];
-        for (int i = 0; i < crystals.length; i++) {
-            crystals[i] = (Crystal) restoreObject(data.crystals[i], Crystal.class, "items.crystals.");
-        }
-        setField(GameCharacter.class, "crystals", character, crystals);
-
-        List<Effect> effects = new ArrayList<>();
-        for (EffectData effectData : data.effects) {
-            effects.add(restoreEffect(effectData, party, enemies));
-        }
-        setField(GameCharacter.class, "activeEffects", character, effects);
-    }
-
-    private Weapon restoreWeapon(ObjectData data) throws ReflectiveOperationException, SaveException {
-        return (Weapon) restoreObject(data, Weapon.class, "items.weapon.");
-    }
-
-    private Object restoreObject(ObjectData data, Class<?> expectedType, String packagePrefix)
-            throws ReflectiveOperationException, SaveException {
-        if (data == null) {
-            return null;
-        }
-        Class<?> type = resolveClass(data.type, expectedType, packagePrefix);
-        int level = integerField(data.fields, "level", 1);
-        Object object = instantiate(type, null, level, firstDouble(data.fields), null);
-        restoreFields(object, data.fields, Object.class);
-        return object;
-    }
-
-    private Effect restoreEffect(EffectData data, List<GameCharacter> party, List<Enemy> enemies)
-            throws ReflectiveOperationException, SaveException {
-        Class<? extends Effect> type = resolveClass(data.type, Effect.class, "effect.");
-        GameCharacter caster = null;
-        if (type == Drain.class) {
-            List<? extends GameCharacter> owners = "enemy".equals(data.casterSide) ? enemies : party;
-            if (data.casterIndex < 0 || data.casterIndex >= owners.size()) {
-                throw new SaveException("Invalid owner reference in saved status effect.");
-            }
-            caster = owners.get(data.casterIndex);
-        }
-        Effect effect = (Effect) instantiate(type, data.name, data.remainingTurns,
-                firstDouble(data.fields), caster);
-        setField(Effect.class, "name", effect, data.name);
-        setField(Effect.class, "remainingTurns", effect, data.remainingTurns);
-        restoreFields(effect, data.fields, Effect.class);
-        return effect;
-    }
-
-    private Object instantiate(Class<?> type, String name, int primaryInt, double primaryDouble,
-                               GameCharacter characterArgument) throws ReflectiveOperationException, SaveException {
-        Constructor<?>[] constructors = type.getDeclaredConstructors();
-        Arrays.sort(constructors, (left, right) ->
-                Integer.compare(left.getParameterCount(), right.getParameterCount()));
-        Exception failure = null;
-        for (Constructor<?> constructor : constructors) {
-            Object[] arguments = constructorArguments(constructor.getParameterTypes(), name,
-                    primaryInt, primaryDouble, characterArgument);
-            if (arguments == null) {
-                continue;
-            }
-            try {
-                constructor.setAccessible(true);
-                return constructor.newInstance(arguments);
-            } catch (ReflectiveOperationException | IllegalArgumentException e) {
-                if (failure == null) {
-                    failure = e;
-                } else {
-                    failure.addSuppressed(e);
-                }
-            }
-        }
-        throw new SaveException("Could not reconstruct " + type.getName() + ".", failure);
-    }
-
-    private Object[] constructorArguments(Class<?>[] parameters, String name, int primaryInt,
-                                          double primaryDouble, GameCharacter characterArgument) {
-        Object[] arguments = new Object[parameters.length];
-        for (int i = 0; i < parameters.length; i++) {
-            Class<?> parameter = parameters[i];
-            if (parameter == String.class) {
-                arguments[i] = name == null ? "" : name;
-            } else if (parameter == int.class || parameter == Integer.class) {
-                arguments[i] = primaryInt;
-            } else if (parameter == double.class || parameter == Double.class) {
-                arguments[i] = primaryDouble;
-            } else if (parameter == boolean.class || parameter == Boolean.class) {
-                arguments[i] = false;
-            } else if (GameCharacter.class.isAssignableFrom(parameter) && characterArgument != null) {
-                arguments[i] = characterArgument;
-            } else {
-                return null;
-            }
-        }
-        return arguments;
-    }
-
-    private void restoreFields(Object target, Map<String, JsonElement> values, Class<?> stopBefore)
-            throws ReflectiveOperationException, SaveException {
-        if (values == null) {
-            throw new SaveException("Missing object fields in save file.");
-        }
-        for (Map.Entry<String, JsonElement> entry : values.entrySet()) {
-            int separator = entry.getKey().lastIndexOf('#');
-            if (separator <= 0) {
-                throw new SaveException("Invalid field in save file.");
-            }
-            String declaringClassName = entry.getKey().substring(0, separator);
-            String fieldName = entry.getKey().substring(separator + 1);
-            Class<?> declaringClass = Class.forName(declaringClassName);
-            if (!declaringClass.isAssignableFrom(target.getClass())
-                    || !isWithinFieldScope(target.getClass(), declaringClass, stopBefore)) {
-                throw new SaveException("Unexpected field in save file.");
-            }
-            Field field = declaringClass.getDeclaredField(fieldName);
-            if (Modifier.isStatic(field.getModifiers()) || !isSimpleType(field.getType())) {
-                throw new SaveException("Unsupported field in save file.");
-            }
-            Object value = entry.getValue() == null || entry.getValue().isJsonNull()
-                    ? null : GSON.fromJson(entry.getValue(), field.getGenericType());
-            setField(declaringClass, fieldName, target, value);
-        }
-    }
-
-    private boolean isWithinFieldScope(Class<?> runtimeType, Class<?> declaringType, Class<?> stopBefore) {
-        for (Class<?> current = runtimeType; current != stopBefore && current != Object.class;
-             current = current.getSuperclass()) {
-            if (current == declaringType) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private <T> Class<? extends T> resolveClass(String className, Class<T> expected, String prefix)
-            throws SaveException {
-        if (className == null || !className.startsWith(prefix)) {
-            throw new SaveException("Unsupported object type in save file.");
-        }
-        try {
-            Class<?> type = Class.forName(className);
-            if (!expected.isAssignableFrom(type) || Modifier.isAbstract(type.getModifiers())
-                    || type.isInterface()) {
-                throw new SaveException("Unsupported object type in save file.");
-            }
-            return type.asSubclass(expected);
-        } catch (ClassNotFoundException e) {
-            throw new SaveException("Save file contains an unknown object type.", e);
-        }
-    }
-
-    private boolean isSimpleType(Class<?> type) {
-        return type.isPrimitive() || type == String.class || Number.class.isAssignableFrom(type)
-                || type == Boolean.class || type.isEnum();
-    }
-
-    private int integerField(Map<String, JsonElement> fields, String name, int fallback) {
-        if (fields == null) {
-            return fallback;
-        }
-        for (Map.Entry<String, JsonElement> entry : fields.entrySet()) {
-            if (entry.getKey().endsWith("#" + name) && entry.getValue().isJsonPrimitive()) {
-                return entry.getValue().getAsInt();
-            }
-        }
-        return fallback;
-    }
-
-    private double firstDouble(Map<String, JsonElement> fields) {
-        if (fields == null) {
-            return 0.0;
-        }
-        for (JsonElement value : fields.values()) {
-            if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
-                double number = value.getAsDouble();
-                if (number % 1 != 0) {
-                    return number;
-                }
-            }
-        }
-        return 0.0;
-    }
-
-    private String fieldKey(Class<?> declaringType, Field field) {
-        return declaringType.getName() + "#" + field.getName();
-    }
-
-    private <T> T readField(Class<?> type, String name, Object target, Class<T> valueType) throws SaveException {
-        try {
-            Field field = type.getDeclaredField(name);
-            field.setAccessible(true);
-            return valueType.cast(field.get(target));
-        } catch (ReflectiveOperationException | ClassCastException e) {
-            throw new SaveException("Could not read game state.", e);
-        }
-    }
-
-    private void setField(Class<?> type, String name, Object target, Object value)
-            throws ReflectiveOperationException {
-        Field field = type.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(target, value);
-    }
-
-    private void validate(GameData data) throws SaveException {
-        if (data == null || data.version != SAVE_VERSION || data.world < 1 || data.world > 3
-                || data.stage < 1 || data.stage > 3 || data.party == null
-                || data.party.isEmpty() || data.party.size() > 4 || data.enemies == null) {
-            throw new SaveException("Save data is incomplete or incompatible.");
-        }
-        if (data.inCombat) {
-            if (data.enemies.isEmpty() || data.actorIndex < 0 || data.actorIndex >= data.party.size()
-                    || !data.effectsProcessed) {
-                throw new SaveException("Invalid combat state in save file.");
-            }
-        } else if (!data.enemies.isEmpty() || data.actorIndex != 0 || data.effectsProcessed) {
-            throw new SaveException("Invalid adventure state in save file.");
-        }
-
-        for (CharacterData character : data.party) {
-            validateCharacter(character, false);
-        }
-        for (EnemyData enemy : data.enemies) {
-            if (enemy == null || enemy.character == null || enemy.level < 1 || enemy.xpReward < 0) {
-                throw new SaveException("Invalid enemy data in save file.");
-            }
-            validateCharacter(enemy.character, true);
-            if (enemy.fields == null) {
-                throw new SaveException("Missing enemy state in save file.");
-            }
-        }
-    }
-
-    private void validateCharacter(CharacterData data, boolean enemy) throws SaveException {
-        if (data == null || data.type == null || data.name == null || data.maxHealth < 1 || data.currentHealth < 0
-                || data.currentHealth > data.maxHealth || data.baseDamage < 0 || data.armour < 0
-                || data.level < 1 || data.xp < 0 || data.xpToNextLevel < 1 || data.crystals == null
-                || data.crystals.length != 2 || data.effects == null || data.fields == null
-                || (enemy != (data.type != null && data.type.startsWith("characters.enemies.")))) {
-            throw new SaveException("Invalid character data in save file.");
-        }
-        if (!enemy && !data.type.equals(GameCharacter.class.getName())
-                && !data.type.startsWith("characters.playable.")) {
-            throw new SaveException("Unsupported party character type in save file.");
-        }
-        validateObject(data.weapon, "items.weapon.");
-        for (ObjectData crystal : data.crystals) {
-            validateObject(crystal, "items.crystals.");
-        }
-        for (EffectData effect : data.effects) {
-            if (effect == null || effect.name == null || effect.remainingTurns < 0
-                    || effect.fields == null || effect.type == null || !effect.type.startsWith("effect.")) {
-                throw new SaveException("Invalid status effect data in save file.");
-            }
-            if (effect.type.equals(Drain.class.getName())
-                    && (!("party".equals(effect.casterSide) || "enemy".equals(effect.casterSide))
-                    || effect.casterIndex < 0)) {
-                throw new SaveException("Invalid status effect owner in save file.");
-            }
-        }
-    }
-
-    private void validateObject(ObjectData data, String expectedPrefix) throws SaveException {
-        if (data != null && (data.type == null || !data.type.startsWith(expectedPrefix) || data.fields == null)) {
-            throw new SaveException("Invalid inventory item in save file.");
-        }
-    }
-
-    private void writeAtomically(File file, byte[] bytes) throws SaveException {
-        File destination = file.getAbsoluteFile();
-        File directory = destination.getParentFile();
-        File temporary = null;
-        IOException failure = null;
-        try {
-            if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory()) {
-                throw new IOException("Could not create the save directory.");
-            }
-
-            temporary = File.createTempFile("sao-save-", ".tmp", directory);
-            try (FileOutputStream fileOutput = new FileOutputStream(temporary);
-                 BufferedOutputStream output = new BufferedOutputStream(fileOutput)) {
-                output.write(bytes);
-                output.flush();
-                fileOutput.getFD().sync();
-            }
-
-            File backup = backupFile(destination);
-            if (destination.exists()) {
-                copyFile(destination, backup);
-                if (!destination.delete()) {
-                    throw new IOException("Could not replace the previous save file.");
-                }
-            }
-
-            if (!temporary.renameTo(destination)) {
-                IOException renameFailure = new IOException("Could not move the new save file into place.");
-                if (backup.exists()) {
-                    try {
-                        copyFile(backup, destination);
-                    } catch (IOException restoreFailure) {
-                        renameFailure.addSuppressed(restoreFailure);
-                    }
-                }
-                throw renameFailure;
-            }
-        } catch (IOException e) {
-            failure = e;
         } finally {
-            if (temporary != null && temporary.exists() && !temporary.delete()) {
-                IOException cleanupFailure = new IOException("Could not remove the temporary save file.");
-                if (failure == null) {
-                    failure = cleanupFailure;
-                } else {
-                    failure.addSuppressed(cleanupFailure);
-                }
-            }
+            input.close();
+            output.close();
         }
-        if (failure != null) {
-            throw new SaveException("Could not write the save file.", failure);
+    }
+
+    private static final class SavedCharacter {
+        private final GameCharacter character;
+        private final List<SavedEffect> effects = new ArrayList<>();
+
+        private SavedCharacter(GameCharacter character) {
+            this.character = character;
         }
+    }
+
+    private static final class SavedEffect {
+        private String type;
+        private int turns;
+        private int amount;
+        private double percentage;
+        private boolean applied;
+        private boolean enemyCaster;
+        private int casterIndex;
     }
 
     public static final class LoadedGame {
@@ -689,54 +646,5 @@ public final class GameSaveManager {
         public SaveException(String message, Throwable cause) {
             super(message, cause);
         }
-    }
-
-    private static final class GameData {
-        int version;
-        int world;
-        int stage;
-        boolean inCombat;
-        int actorIndex;
-        boolean effectsProcessed;
-        List<CharacterData> party;
-        List<EnemyData> enemies;
-    }
-
-    private static final class CharacterData {
-        String type;
-        String name;
-        int currentHealth;
-        int maxHealth;
-        int baseDamage;
-        int armour;
-        int level;
-        int xp;
-        int xpToNextLevel;
-        boolean canAttack;
-        ObjectData weapon;
-        ObjectData[] crystals;
-        List<EffectData> effects;
-        Map<String, JsonElement> fields;
-    }
-
-    private static final class EnemyData {
-        CharacterData character;
-        int level;
-        int xpReward;
-        Map<String, JsonElement> fields;
-    }
-
-    private static final class ObjectData {
-        String type;
-        Map<String, JsonElement> fields;
-    }
-
-    private static final class EffectData {
-        String type;
-        String name;
-        int remainingTurns;
-        Map<String, JsonElement> fields;
-        String casterSide;
-        int casterIndex = -1;
     }
 }

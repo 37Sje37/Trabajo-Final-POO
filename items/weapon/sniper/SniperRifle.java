@@ -54,6 +54,10 @@ public abstract class SniperRifle extends Weapon {
         this.currentAmmo = Math.max(0, Math.min(this.maxAmmo, currentAmmo));
     }
 
+    public int getCurrentAmmo() {
+        return this.currentAmmo;
+    }
+
     @Override
     public String toString() {
         return super.toString() + Colors.GRAY + "\tAmmo: " + Colors.YELLOW +

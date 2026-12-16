@@ -62,7 +62,7 @@ public class Game {
                 if (loaded != null) {
                     restoreGame(loaded);
                     System.out.println(BRIGHT_GREEN + "[SAVE SYSTEM] Game loaded. Resuming your adventure..." + RESET);
-                    playWorldOne();
+                    playAdventure();
                     scanner.close();
                     return;
                 }
@@ -95,7 +95,7 @@ public class Game {
             this.currentWorld = 1;
             this.currentStage = 1;
 
-            playWorldOne();
+            playAdventure();
             scanner.close();
             return;
         }
@@ -103,13 +103,19 @@ public class Game {
 
     private char[] askSavePassword(boolean confirm) {
         while (true) {
-            System.out.print(TURQUOISE + "[SAVE SYSTEM] Enter save password (at least 8 characters, blank to cancel): " + RESET);
+            System.out.print(TURQUOISE + "[SAVE SYSTEM] Enter a 5-character ASCII password (blank to cancel): " + RESET);
             String password = scanner.nextLine();
             if (password.isEmpty()) {
                 return null;
             }
-            if (password.length() < 8) {
-                System.out.println(CRIMSON + "[SAVE SYSTEM] The password must contain at least 8 characters." + RESET);
+            boolean validPassword = password.length() == 5;
+            for (int i = 0; i < password.length(); i++) {
+                if (password.charAt(i) < 32 || password.charAt(i) > 126) {
+                    validPassword = false;
+                }
+            }
+            if (!validPassword) {
+                System.out.println(CRIMSON + "[SAVE SYSTEM] The password must contain exactly 5 printable ASCII characters." + RESET);
                 continue;
             }
             if (confirm) {
@@ -331,102 +337,127 @@ public class Game {
     }
 
     // =========================================================================
-    // MUNDO 1 COMPLETO (FASES 1-1, 1-2 Y 1-3 BOSS)
+    // PROGRESIÓN POR LOS MUNDOS Y SUS FASES
     // =========================================================================
-    private void playWorldOne() {
-        final int STAGES_PER_WORLD = 3; //secotres por mundo
+    private void playAdventure() {
+        while (currentWorld <= EnemyFactory.WORLD_COUNT && hasLivingPartyMembers()) {
+            System.out.println(BRIGHT_CYAN + "\n======================================================" + RESET);
+            System.out.println(BRIGHT_YELLOW + "         WORLD " + currentWorld + ": AINCRAD FRONTIER SECTORS          " + RESET);
+            System.out.println(BRIGHT_CYAN + "======================================================" + RESET);
+            pause(800);
 
-        System.out.println(BRIGHT_CYAN + "\n======================================================" + RESET);
-        System.out.println(BRIGHT_YELLOW + "         WORLD " + currentWorld + ": AINCRAD FRONTIER SECTORS          " + RESET);
-        System.out.println(BRIGHT_CYAN + "======================================================" + RESET);
-        pause(800);
+            EnemyFactory worldFactory = EnemyFactory.getFactoryForWorld(currentWorld);
 
-        EnemyFactory worldFactory = EnemyFactory.getFactoryForWorld(currentWorld);
+            while (currentStage <= EnemyFactory.STAGES_PER_WORLD && hasLivingPartyMembers()) {
+                boolean isBossStage = (currentStage == EnemyFactory.STAGES_PER_WORLD);
+                int effectiveFloor = (currentWorld - 1) * EnemyFactory.STAGES_PER_WORLD + currentStage;
 
-        //mientras haya stages y personajes vivos:
-        while (currentStage <= STAGES_PER_WORLD && hasLivingPartyMembers()) {
-            boolean isBossStage = (currentStage == STAGES_PER_WORLD);
-            int effectiveFloor = (currentWorld - 1) * STAGES_PER_WORLD + currentStage;
+                System.out.println(TURQUOISE + "\n>>> ENTERING SECTOR " + currentWorld + "-" + currentStage +
+                        (isBossStage ? CRIMSON + " [BOSS CHAMBER]" : "") + TURQUOISE + " <<<" + RESET);
+                pause(700);
 
-            System.out.println(TURQUOISE + "\n>>> ENTERING SECTOR " + currentWorld + "-" + currentStage +
-                    (isBossStage ? CRIMSON + " [BOSS CHAMBER]" : "") + TURQUOISE + " <<<" + RESET);
-            pause(700);
+                if (!inCombat) {
+                    currentEnemies = worldFactory.createStageEncounter(currentWorld, currentStage);
+                    inCombat = true;
+                    combatActorIndex = 0;
+                    combatEffectsProcessed = false;
+                }
+                boolean stageCleared = runStageCombat(currentEnemies, isBossStage);
 
-            if (!inCombat) {
-                currentEnemies = worldFactory.createStageEncounter(currentWorld, currentStage);
-                inCombat = true;
-                combatActorIndex = 0;
-                combatEffectsProcessed = false;
-            }
-            boolean stageCleared = runStageCombat(currentEnemies, isBossStage);
-
-            if (saveAndExit) {
-                return;
-            }
-            if (!stageCleared) {
-                showGameOver();
-                return;
-            }
-
-            inCombat = false;
-            currentEnemies.clear();
-            combatActorIndex = 0;
-            combatEffectsProcessed = false;
-
-            //Limpiamos estados alterados al acabar el combate
-            for (GameCharacter character : party) {
-                character.clearEffects();
-            }
-
-            //Recompensa de XP por superar el sector
-            //Los jefes proporcionan + experiencia que los enemigos normales
-            int xpReward = isBossStage ? 180 : 85;
-            System.out.println(BRIGHT_CYAN + "\n[SECTOR " + currentWorld + "-" + currentStage + " CLEARED]" + RESET);
-
-            //Darle la exp a cada uno de los miembros vivos
-            for (GameCharacter character : getLivingPartyMembers()) {
-                character.gainXp(xpReward);
-            }
-            pause(700);
-
-            //creación del cofre correspondiente al piso y damos las recompensas obtenidas
-            Chest chest = new Chest(effectiveFloor, isBossStage);
-            handleChestRewards(chest.open());
-
-            //Si no estamos en el último sector, permitimos continuar hacia el siguiente
-            if (currentStage < STAGES_PER_WORLD) {
-
-                //Recuperación de parte de la vida de cada personaje que siga vivo
-                for (GameCharacter character : getLivingPartyMembers()) {
-                    character.heal(character.getMaxHealth() / 3);
+                if (saveAndExit) {
+                    return;
+                }
+                if (!stageCleared) {
+                    showGameOver();
+                    return;
                 }
 
-                //pasaar al siguiente sector
-                currentStage++;
+                inCombat = false;
+                currentEnemies.clear();
+                combatActorIndex = 0;
+                combatEffectsProcessed = false;
 
-                System.out.println(TURQUOISE + "\n[CARDINAL SYSTEM] Next sector (" + currentWorld + "-" + currentStage + ") unlocked." + RESET);
-                System.out.println(GOLD + "[1] " + BRIGHT_WHITE + "Advance to Sector " + currentWorld + "-" + currentStage + RESET);
+                for (GameCharacter character : party) {
+                    character.clearEffects();
+                }
+
+                int xpReward = calculateStageXpReward(isBossStage);
+                System.out.println(BRIGHT_CYAN + "\n[SECTOR " + currentWorld + "-" + currentStage + " CLEARED]" + RESET);
+                for (GameCharacter character : getLivingPartyMembers()) {
+                    character.gainXp(xpReward);
+                }
+                pause(700);
+
+                Chest chest = new Chest(effectiveFloor, isBossStage);
+                handleChestRewards(chest.open());
+
+                if (currentStage < EnemyFactory.STAGES_PER_WORLD) {
+                    for (GameCharacter character : getLivingPartyMembers()) {
+                        character.heal(character.getMaxHealth() / 3);
+                    }
+
+                    currentStage++;
+                    System.out.println(TURQUOISE + "\n[CARDINAL SYSTEM] Next sector (" + currentWorld + "-" + currentStage + ") unlocked." + RESET);
+                    System.out.println(GOLD + "[1] " + BRIGHT_WHITE + "Advance to Sector " + currentWorld + "-" + currentStage + RESET);
+                    System.out.println(GOLD + "[2] " + BRIGHT_WHITE + "Save and quit" + RESET);
+                    System.out.println(CRIMSON + "[0] " + GRAY + "Log Out (Exit Game)" + RESET);
+
+                    int nextChoice = readOption(scanner, 0, 2,
+                            TURQUOISE + "\n[CARDINAL SYSTEM] " + BRIGHT_WHITE + "Select action (0-2): " + RESET);
+                    if (nextChoice == 0) {
+                        System.out.println(BRIGHT_CYAN + "\n[CARDINAL SYSTEM] Disconnecting NerveGear..." + RESET);
+                        return;
+                    } else if (nextChoice == 2) {
+                        saveAndQuit();
+                        if (saveAndExit) {
+                            return;
+                        }
+                    }
+                    continue;
+                }
+
+                System.out.println(GOLD + "\n======================================================" + RESET);
+                System.out.println(BRIGHT_YELLOW + "        WORLD " + currentWorld + " CONQUERED! BOSS DEFEATED!          " + RESET);
+                System.out.println(GOLD + "======================================================" + RESET);
+
+                if (currentWorld == EnemyFactory.WORLD_COUNT) {
+                    System.out.println(BRIGHT_YELLOW + "You have conquered every available world!" + RESET);
+                    return;
+                }
+
+                int completedWorld = currentWorld;
+                currentWorld++;
+                currentStage = 1;
+                System.out.println(BRIGHT_GREEN + "[WORLD PROGRESSION] World " + currentWorld +
+                        " unlocked after completing World " + completedWorld + "." + RESET);
+                System.out.println(GOLD + "[1] " + BRIGHT_WHITE + "Enter World " + currentWorld + RESET);
                 System.out.println(GOLD + "[2] " + BRIGHT_WHITE + "Save and quit" + RESET);
                 System.out.println(CRIMSON + "[0] " + GRAY + "Log Out (Exit Game)" + RESET);
 
-                int nextChoice = readOption(scanner, 0, 2,
+                int nextWorldChoice = readOption(scanner, 0, 2,
                         TURQUOISE + "\n[CARDINAL SYSTEM] " + BRIGHT_WHITE + "Select action (0-2): " + RESET);
-                if (nextChoice == 0) {
+                if (nextWorldChoice == 0) {
                     System.out.println(BRIGHT_CYAN + "\n[CARDINAL SYSTEM] Disconnecting NerveGear..." + RESET);
                     return;
-                } else if (nextChoice == 2) {
+                } else if (nextWorldChoice == 2) {
                     saveAndQuit();
                     if (saveAndExit) {
                         return;
                     }
                 }
-            } else {
-                System.out.println(GOLD + "\n======================================================" + RESET);
-                System.out.println(BRIGHT_YELLOW + "        WORLD " + currentWorld + " CONQUERED! BOSS DEFEATED!          " + RESET);
-                System.out.println(GOLD + "======================================================" + RESET);
                 break;
             }
         }
+    }
+
+    private int calculateStageXpReward(boolean isBossStage) {
+        int minimumReward = isBossStage ? 180 : 85;
+        int enemyReward = 0;
+        for (Enemy enemy : currentEnemies) {
+            enemyReward += enemy.getXpReward();
+        }
+        // Mantiene la recompensa original del mundo 1 y escala en mundos posteriores.
+        return Math.max(minimumReward, enemyReward);
     }
 
     // =========================================================================

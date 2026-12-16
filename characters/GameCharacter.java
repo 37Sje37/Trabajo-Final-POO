@@ -160,6 +160,14 @@ public class GameCharacter {
         return false;
     }
 
+    public Crystal getCrystal(int slotIndex) {
+        return this.crystals[slotIndex];
+    }
+
+    public void setCrystal(int slotIndex, Crystal crystal) {
+        this.crystals[slotIndex] = crystal;
+    }
+
     public void useCrystal(int slotIndex) {
         if (!this.canAttack) {
             System.out.println(this.name + " cannot use crystals this turn!");
@@ -228,6 +236,12 @@ public class GameCharacter {
     public int getLevel() { return this.level; }
     public int getXp() { return this.xp; }
     public int getXpToNextLevel() { return this.xpToNextLevel; }
+
+    public void setProgress(int level, int xp) {
+        this.level = level;
+        this.xp = xp;
+        this.xpToNextLevel = calculateXpForNextLevel(level);
+    }
 
     public void setCanAttack(boolean canAttack) { this.canAttack = canAttack; }
     public boolean getCanAttack() { return this.canAttack; }

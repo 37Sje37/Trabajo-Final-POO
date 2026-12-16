@@ -6,6 +6,9 @@ import java.util.List;
 
 public abstract class EnemyFactory {
 
+    public static final int WORLD_COUNT = 3;
+    public static final int STAGES_PER_WORLD = 3;
+
     public enum EnemyRole {
         TANK,
         BACKLINE,
@@ -17,11 +20,15 @@ public abstract class EnemyFactory {
 
     // Método plantilla que genera la oleada completa de una fase (ej. 1-1, 1-2, 1-3)
     public List<Enemy> createStageEncounter(int world, int stage) {
+        if (world < 1 || world > WORLD_COUNT || stage < 1 || stage > STAGES_PER_WORLD) {
+            throw new IllegalArgumentException("Mundo o fase no válido.");
+        }
+
         List<Enemy> encounter = new ArrayList<>();
-        int effectiveLevel = (world - 1) * 3 + stage;
+        int effectiveLevel = (world - 1) * STAGES_PER_WORLD + stage;
 
         // En las fases X-3 (1-3, 2-3, 3-3) aparece el Boss final del mundo
-        if (stage == 3) {
+        if (stage == STAGES_PER_WORLD) {
             encounter.add(createEnemy(EnemyRole.BOSS, effectiveLevel, 1));
             return encounter;
         }
@@ -38,11 +45,14 @@ public abstract class EnemyFactory {
 
     // Método estático auxiliar para obtener la fábrica correspondiente al mundo
     public static EnemyFactory getFactoryForWorld(int world) {
+        if (world < 1 || world > WORLD_COUNT) {
+            throw new IllegalArgumentException("Mundo no válido: " + world);
+        }
         return switch (world) {
             case 1 -> new World1EnemyFactory();
             case 2 -> new World2EnemyFactory();
             case 3 -> new World3EnemyFactory();
-            default -> throw new IllegalArgumentException("Mundo no válido: " + world);
+            default -> throw new IllegalStateException("No hay una fábrica para el mundo " + world);
         };
     }
 }
