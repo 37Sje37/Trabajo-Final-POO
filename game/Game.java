@@ -3,10 +3,32 @@ package game;
 import characters.GameCharacter;
 import characters.enemies.Enemy;
 import characters.enemies.factory.EnemyFactory;
+import characters.playable.Asuna;
+import characters.playable.Heathcliff;
+import characters.playable.Kirito;
+import characters.playable.Klein;
 import items.chest.Chest;
 import items.crystals.Crystal;
+import items.crystals.BandageCrystal;
+import items.crystals.CoffeeCrystal;
+import items.crystals.FrostCrystal;
 import items.crystals.HealingCrystal;
+import items.crystals.PowerCrystal;
+import items.crystals.WeaponCrystal;
 import items.weapon.Weapon;
+import items.weapon.sniper.AMRTiamat;
+import items.weapon.sniper.HecateII;
+import items.weapon.sniper.L115A3;
+import items.weapon.sniper.RustedRifle;
+import items.weapon.staff.AbyssalStaff;
+import items.weapon.staff.OakStaff;
+import items.weapon.staff.SalamanderStaff;
+import items.weapon.staff.SilveryEternity;
+import items.weapon.sword.AnnealBlade;
+import items.weapon.sword.BronzeSword;
+import items.weapon.sword.Elucidator;
+import items.weapon.sword.LambentLight;
+import items.shop.ShopItem;
 import game.save.GameSaveManager;
 import game.save.GameSaveManager.SaveException;
 
@@ -14,6 +36,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 import java.util.Scanner;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -27,11 +50,14 @@ public class Game {
     private final List<GameCharacter> party = new ArrayList<>(); //Lista de los peronsajes que formarán la party
     private final GameSaveManager saveManager = new GameSaveManager();
     private List<Enemy> currentEnemies = new ArrayList<>();
+    private final List<ShopItem> shopStock = new ArrayList<>();
 
     //Mundo y sector dnd se encuentra la party
     private int currentWorld = 1;
     private int currentStage = 1;
+    private int gold;
     private boolean inCombat;
+    private boolean shopOpen;
     private int combatActorIndex;
     private boolean combatEffectsProcessed;
     private boolean saveAndExit;
@@ -312,7 +338,7 @@ public class Game {
         }
         try {
             saveManager.save(saveFile, password, party, currentWorld, currentStage, inCombat,
-                    currentEnemies, combatActorIndex, combatEffectsProcessed);
+                    currentEnemies, combatActorIndex, combatEffectsProcessed, gold, shopOpen, shopStock);
             System.out.println(BRIGHT_GREEN + "[SAVE SYSTEM] Game saved to " + saveFile.getAbsolutePath() + RESET);
             saveAndExit = true;
             return true;
@@ -330,6 +356,10 @@ public class Game {
         currentEnemies = new ArrayList<>(loaded.enemies);
         currentWorld = loaded.world;
         currentStage = loaded.stage;
+        gold = loaded.gold;
+        shopOpen = loaded.shopOpen;
+        shopStock.clear();
+        shopStock.addAll(loaded.shopStock);
         inCombat = loaded.inCombat;
         combatActorIndex = loaded.actorIndex;
         combatEffectsProcessed = loaded.effectsProcessed;
@@ -340,6 +370,10 @@ public class Game {
     // PROGRESIÓN POR LOS MUNDOS Y SUS FASES
     // =========================================================================
     private void playAdventure() {
+        if (shopOpen && runShop()) {
+            return;
+        }
+
         while (currentWorld <= EnemyFactory.WORLD_COUNT && hasLivingPartyMembers()) {
             System.out.println(BRIGHT_CYAN + "\n======================================================" + RESET);
             System.out.println(BRIGHT_YELLOW + "         WORLD " + currentWorld + ": AINCRAD FRONTIER SECTORS          " + RESET);
@@ -420,6 +454,11 @@ public class Game {
                 System.out.println(BRIGHT_YELLOW + "        WORLD " + currentWorld + " CONQUERED! BOSS DEFEATED!          " + RESET);
                 System.out.println(GOLD + "======================================================" + RESET);
 
+                int completionReward = currentWorld * 100;
+                int rewardReceived = addGold(completionReward);
+                System.out.println(BRIGHT_YELLOW + "[WORLD REWARD] Party received " + rewardReceived +
+                        " gold. Total: " + gold + " gold." + RESET);
+
                 if (currentWorld == EnemyFactory.WORLD_COUNT) {
                     System.out.println(BRIGHT_YELLOW + "You have conquered every available world!" + RESET);
                     return;
@@ -430,20 +469,9 @@ public class Game {
                 currentStage = 1;
                 System.out.println(BRIGHT_GREEN + "[WORLD PROGRESSION] World " + currentWorld +
                         " unlocked after completing World " + completedWorld + "." + RESET);
-                System.out.println(GOLD + "[1] " + BRIGHT_WHITE + "Enter World " + currentWorld + RESET);
-                System.out.println(GOLD + "[2] " + BRIGHT_WHITE + "Save and quit" + RESET);
-                System.out.println(CRIMSON + "[0] " + GRAY + "Log Out (Exit Game)" + RESET);
-
-                int nextWorldChoice = readOption(scanner, 0, 2,
-                        TURQUOISE + "\n[CARDINAL SYSTEM] " + BRIGHT_WHITE + "Select action (0-2): " + RESET);
-                if (nextWorldChoice == 0) {
-                    System.out.println(BRIGHT_CYAN + "\n[CARDINAL SYSTEM] Disconnecting NerveGear..." + RESET);
+                prepareShop(currentWorld);
+                if (runShop()) {
                     return;
-                } else if (nextWorldChoice == 2) {
-                    saveAndQuit();
-                    if (saveAndExit) {
-                        return;
-                    }
                 }
                 break;
             }
@@ -458,6 +486,251 @@ public class Game {
         }
         // Mantiene la recompensa original del mundo 1 y escala en mundos posteriores.
         return Math.max(minimumReward, enemyReward);
+    }
+
+    private int addGold(int amount) {
+        if (amount <= 0) {
+            return 0;
+        }
+        int previousGold = gold;
+        gold = (int) Math.min(GameSaveManager.MAX_GOLD, (long) gold + amount);
+        return gold - previousGold;
+    }
+
+    private void awardGoldForDefeatedEnemy(Enemy enemy) {
+        if (!enemy.isAlive() && enemy.claimGoldReward()) {
+            int reward = addGold(enemy.getGoldReward());
+            System.out.println(BRIGHT_YELLOW + "[GOLD LOOT] " + enemy.getName() + " dropped " +
+                    reward + " gold. Party total: " + gold + " gold." + RESET);
+        }
+    }
+
+    private void collectDefeatedEnemyGold(List<Enemy> enemies) {
+        for (Enemy enemy : enemies) {
+            awardGoldForDefeatedEnemy(enemy);
+        }
+    }
+
+    private void prepareShop(int world) {
+        shopStock.clear();
+        int itemLevel = getShopItemLevel(world);
+        List<ShopItem> commonOffers = new ArrayList<>();
+        List<ShopItem> rareOffers = new ArrayList<>();
+        addShopOffers(world, itemLevel, commonOffers, rareOffers);
+
+        Random random = new Random();
+        int stockSize = Math.min(4 + world, commonOffers.size() + rareOffers.size());
+        int rareChance = 5 + world * 5;
+        for (int i = 0; i < stockSize; i++) {
+            List<ShopItem> offers = random.nextInt(100) < rareChance && !rareOffers.isEmpty()
+                    ? rareOffers : commonOffers;
+            if (offers.isEmpty()) {
+                offers = rareOffers;
+            }
+            shopStock.add(offers.remove(random.nextInt(offers.size())));
+        }
+        shopOpen = true;
+    }
+
+    private int getShopItemLevel(int world) {
+        int totalLevel = 0;
+        for (GameCharacter character : party) {
+            totalLevel += character.getLevel();
+        }
+        int averageLevel = party.isEmpty() ? 1 : totalLevel / party.size();
+        int highestSuitableLevel = (world - 1) * EnemyFactory.STAGES_PER_WORLD + 1;
+        return Math.max(1, Math.min(highestSuitableLevel, averageLevel + world - 1));
+    }
+
+    private void addShopOffers(int world, int level, List<ShopItem> common, List<ShopItem> rare) {
+        if (world == 1) {
+            addOffer(common, new BronzeSword(level), world, false);
+            OakStaff oakStaff = new OakStaff();
+            oakStaff.setLevel(level);
+            addOffer(common, oakStaff, world, false);
+            RustedRifle rustedRifle = new RustedRifle();
+            rustedRifle.setLevel(level);
+            addOffer(common, rustedRifle, world, false);
+            addOffer(rare, new AnnealBlade(level), world, true);
+            addOffer(rare, new HecateII(level), world, true);
+        } else if (world == 2) {
+            addOffer(common, new HecateII(level), world, false);
+            addOffer(common, new L115A3(level), world, false);
+            addOffer(common, new AnnealBlade(level), world, false);
+            addOffer(common, new AbyssalStaff(level), world, false);
+            addOffer(common, new SalamanderStaff(level), world, false);
+            addOffer(rare, new AMRTiamat(level), world, true);
+            addOffer(rare, new SilveryEternity(level), world, true);
+        } else {
+            addOffer(common, new AMRTiamat(level), world, false);
+            addOffer(common, new HecateII(level), world, false);
+            addOffer(common, new L115A3(level), world, false);
+            addOffer(common, new AnnealBlade(level), world, false);
+            addOffer(common, new AbyssalStaff(level), world, false);
+            addOffer(common, new SalamanderStaff(level), world, false);
+            addOffer(common, new SilveryEternity(level), world, false);
+            addOffer(rare, new Elucidator(level), world, true);
+            addOffer(rare, new LambentLight(level), world, true);
+        }
+
+        addOffer(common, new BandageCrystal(level), world, false);
+        addOffer(common, new CoffeeCrystal(level), world, false);
+        addOffer(common, new HealingCrystal(level), world, false);
+        addOffer(common, new FrostCrystal(level), world, false);
+        if (world >= 2) {
+            addOffer(rare, new PowerCrystal(level), world, true);
+            addOffer(rare, new WeaponCrystal(level), world, true);
+        }
+    }
+
+    private void addOffer(List<ShopItem> offers, Object item, int world, boolean rare) {
+        int price;
+        if (item instanceof Weapon weapon) {
+            price = 60 + weapon.getScaledBaseDamage() * 3 + weapon.getLevel() * 20;
+        } else {
+            Crystal crystal = (Crystal) item;
+            price = 30 + crystal.getLevel() * 15;
+        }
+        price += world * 20;
+        if (rare) {
+            price += price / 2;
+        }
+        offers.add(new ShopItem(item, price, rare));
+    }
+
+    private boolean runShop() {
+        while (shopOpen) {
+            System.out.println(GOLD + "\n========================================" + RESET);
+            System.out.println(BRIGHT_YELLOW + "             SHOP - WORLD " + currentWorld + RESET);
+            System.out.println(GOLD + "========================================" + RESET);
+            System.out.println(BRIGHT_YELLOW + "Gold available: " + gold + RESET);
+            for (int i = 0; i < shopStock.size(); i++) {
+                ShopItem offer = shopStock.get(i);
+                String rarity = offer.isRare() ? BRIGHT_PURPLE + " [RARE]" + RESET : "";
+                System.out.println(GOLD + "[" + (i + 1) + "] " + RESET + offer.getItem() +
+                        rarity + " - " + offer.getPrice() + " gold");
+            }
+            System.out.println(GOLD + "[8] " + BRIGHT_WHITE + "Equip a stored weapon" + RESET);
+            System.out.println(GOLD + "[9] " + BRIGHT_WHITE + "Save and quit" + RESET);
+            System.out.println(GOLD + "[0] " + BRIGHT_WHITE + "Continue to World " + currentWorld + RESET);
+
+            int choice = readOption(scanner, 0, 9,
+                    TURQUOISE + "[SHOP] Select an item or action (0-9): " + RESET);
+            if (choice == 0) {
+                shopOpen = false;
+                shopStock.clear();
+                System.out.println(BRIGHT_GREEN + "[SHOP] Leaving the shop and entering World " + currentWorld + "." + RESET);
+                return false;
+            }
+            if (choice == 9) {
+                saveAndQuit();
+                if (saveAndExit) {
+                    return true;
+                }
+                continue;
+            }
+            if (choice == 8) {
+                equipStoredWeapon();
+            } else if (choice <= shopStock.size()) {
+                buyShopItem(choice - 1);
+            } else {
+                System.out.println(CRIMSON + "[SHOP] That option is not available." + RESET);
+            }
+        }
+        return false;
+    }
+
+    private void buyShopItem(int itemIndex) {
+        ShopItem offer = shopStock.get(itemIndex);
+        if (gold < offer.getPrice()) {
+            System.out.println(CRIMSON + "[SHOP] You don't have enough gold for that item." + RESET);
+            return;
+        }
+
+        Object item = offer.getItem();
+        List<GameCharacter> recipients = item instanceof Crystal
+                ? getCharactersWithCrystalSpace() : new ArrayList<>(party);
+        if (recipients.isEmpty()) {
+            System.out.println(CRIMSON + "[SHOP] No character has room for another crystal." + RESET);
+            return;
+        }
+
+        System.out.println(BRIGHT_WHITE + item + RESET);
+        System.out.println(GOLD + "Price: " + offer.getPrice() + " gold." + RESET);
+        int confirmation = readOption(scanner, 0, 1,
+                TURQUOISE + "[SHOP] Confirm purchase? [1] Yes [0] No: " + RESET);
+        if (confirmation == 0) {
+            return;
+        }
+
+        GameCharacter recipient = selectPartyMember(recipients);
+        if (item instanceof Weapon weapon) {
+            recipient.addWeaponToInventory(weapon);
+            int equipNow = readOption(scanner, 0, 1,
+                    TURQUOISE + "[SHOP] Equip it now? [1] Yes [0] Keep in inventory: " + RESET);
+            if (equipNow == 1) {
+                recipient.equipWeaponFromInventory(recipient.getWeaponInventory().size() - 1);
+            }
+        } else {
+            if (!recipient.addCrystal((Crystal) item)) {
+                System.out.println(CRIMSON + "[SHOP] The crystal could not be stored; no gold was spent." + RESET);
+                return;
+            }
+        }
+
+        gold -= offer.getPrice();
+        shopStock.remove(itemIndex);
+        System.out.println(BRIGHT_GREEN + "[SHOP] " + itemName(item) + " added to " +
+                recipient.getName() + "'s inventory. " + offer.getPrice() +
+                " gold spent; party total: " + gold + " gold." + RESET);
+    }
+
+    private List<GameCharacter> getCharactersWithCrystalSpace() {
+        List<GameCharacter> available = new ArrayList<>();
+        for (GameCharacter character : party) {
+            if (character.getCrystal(0) == null || character.getCrystal(1) == null) {
+                available.add(character);
+            }
+        }
+        return available;
+    }
+
+    private String itemName(Object item) {
+        if (item instanceof Weapon weapon) {
+            return weapon.getName();
+        }
+        return ((Crystal) item).getName();
+    }
+
+    private void equipStoredWeapon() {
+        List<GameCharacter> candidates = new ArrayList<>();
+        for (GameCharacter character : party) {
+            if (!character.getWeaponInventory().isEmpty()) {
+                candidates.add(character);
+            }
+        }
+        if (candidates.isEmpty()) {
+            System.out.println(GOLD + "[SHOP] No stored weapons are available." + RESET);
+            return;
+        }
+
+        GameCharacter recipient = selectPartyMember(candidates);
+        List<Weapon> inventory = recipient.getWeaponInventory();
+        for (int i = 0; i < inventory.size(); i++) {
+            System.out.println(GOLD + "[" + (i + 1) + "] " + BRIGHT_WHITE +
+                    inventory.get(i).getName() + " (Lv." + inventory.get(i).getLevel() + ")" + RESET);
+        }
+        int weaponIndex = readOption(scanner, 1, inventory.size(),
+                TURQUOISE + "[SHOP] Select a stored weapon: " + RESET) - 1;
+        Weapon selectedWeapon = inventory.get(weaponIndex);
+        System.out.println(GRAY + "Current weapon: " +
+                (recipient.getEquippedWeapon() == null ? "None" : recipient.getEquippedWeapon().getName()) +
+                ". New weapon: " + selectedWeapon.getName() + RESET);
+        int confirm = readOption(scanner, 0, 1,
+                TURQUOISE + "[SHOP] Equip this weapon? [1] Yes [0] No: " + RESET);
+        if (confirm == 1) {
+            recipient.equipWeaponFromInventory(weaponIndex);
+        }
     }
 
     // =========================================================================
@@ -512,6 +785,7 @@ public class Game {
                 if (!actionTaken) {
                     continue;
                 }
+                collectDefeatedEnemyGold(enemies);
                 combatActorIndex++;
                 combatEffectsProcessed = false;
                 pause(700);
@@ -537,6 +811,7 @@ public class Game {
 
                 //si muere por efecto de estado, no permitir hacer acci´n
                 if (!enemy.isAlive()) {
+                    awardGoldForDefeatedEnemy(enemy);
                     System.out.println(BRIGHT_YELLOW + "[EFFECT FINISH] " + enemy.getName() + " succumbed to status effects!" + RESET);
                     continue;
                 }
@@ -599,8 +874,14 @@ public class Game {
 
         System.out.println(GOLD + "[1] " + BRIGHT_WHITE + "Attack Target" + RESET);
         System.out.println(GOLD + "[2] " + BRIGHT_WHITE + "Use Crystal from Belt" + RESET);
-        System.out.println(GOLD + "[3] " + BRIGHT_WHITE + "Use Special Ability" + RESET);
+        if (hasSpecialAbility(character) && character.getCanAttack()) {
+            System.out.println(GOLD + "[3] " + BRIGHT_WHITE + "Use " + specialAbilityName(character)
+                    + " [AVAILABLE]" + RESET);
+        } else {
+            System.out.println(GOLD + "[3] " + BRIGHT_WHITE + "Use Special Ability [UNAVAILABLE]" + RESET);
+        }
         System.out.println(GOLD + "[4] " + BRIGHT_WHITE + "Save and quit" + RESET);
+        showSpecialAbilityInfo(character);
 
         int action = readOption(scanner, 1, 4,
                 TURQUOISE + "\n[COMBAT LINK] " + BRIGHT_WHITE + character.getName() + ", choose action (1-4): " + RESET);
@@ -627,16 +908,67 @@ public class Game {
                 character.useCrystal(slotChoice - 1);
                 System.out.print(RESET);
             }
-        } else {            //======== HABILIDAD ESPECIAL
+        } else {
+            if (!hasSpecialAbility(character)) {
+                System.out.println(CRIMSON + "[SPECIAL ABILITY] This character has no special ability." + RESET);
+                return false;
+            }
+            if (!character.getCanAttack()) {
+                System.out.println(CRIMSON + "[SPECIAL ABILITY] Unavailable: this character cannot act this turn." + RESET);
+                return false;
+            }
 
-            //Si elige su habilidad especial, seleccionamos el enemigo que recibirá el ataqu
-            Enemy target = selectEnemy(aliveEnemies, "Select enemy for special ability");
-            //Ejecutamos la ulti del personaje contra el objetivo seleccionado
+            GameCharacter target = character instanceof Heathcliff
+                    ? character : selectEnemy(aliveEnemies, "Select enemy for special ability");
             System.out.print(BRIGHT_GREEN);
             character.specialAbility(target);
             System.out.print(RESET);
         }
         return true;
+    }
+
+    private boolean hasSpecialAbility(GameCharacter character) {
+        return character instanceof Kirito || character instanceof Asuna
+                || character instanceof Klein || character instanceof Heathcliff;
+    }
+
+    private void showSpecialAbilityInfo(GameCharacter character) {
+        if (!hasSpecialAbility(character)) {
+            System.out.println(GRAY + "[SPECIAL ABILITY] Unavailable: no special ability is implemented for this character." + RESET);
+            return;
+        }
+        if (!character.getCanAttack()) {
+            System.out.println(CRIMSON + "[SPECIAL ABILITY] Unavailable: a status effect prevents this character from acting." + RESET);
+            return;
+        }
+
+        System.out.println(BRIGHT_GREEN + "[SPECIAL ABILITY AVAILABLE] " + specialAbilityName(character) + RESET);
+        if (character instanceof Kirito) {
+            System.out.println("Effect: Four hits dealing half of base damage each; Kirito receives Fatigue for 2 turns.");
+            System.out.println("Type: Damage + self-debuff | Target: One enemy | Cost: None; must be able to act.");
+        } else if (character instanceof Asuna) {
+            System.out.println("Effect: Deals twice base damage and inflicts Bleed (8% of current HP for 3 turns).");
+            System.out.println("Type: Damage + debuff | Target: One enemy | Cost: None; must be able to act.");
+        } else if (character instanceof Klein) {
+            System.out.println("Effect: Deals base damage + 5; 50% chance to inflict Paralysis for 2 turns.");
+            System.out.println("Type: Damage + possible debuff | Target: One enemy | Cost: None; must be able to act.");
+        } else if (character instanceof Heathcliff) {
+            System.out.println("Effect: Restores 25 HP and removes Heathcliff's active effects.");
+            System.out.println("Type: Healing + status removal | Target: Self | Cost: None; must be able to act.");
+        }
+    }
+
+    private String specialAbilityName(GameCharacter character) {
+        if (character instanceof Kirito) {
+            return "Starburst Stream";
+        }
+        if (character instanceof Asuna) {
+            return "Flash Penetrator";
+        }
+        if (character instanceof Klein) {
+            return "Iai Strike";
+        }
+        return "Immortal Object";
     }
 
     //[Permite atacar seleccionando un enemigo de la lista de enemigos vivos]

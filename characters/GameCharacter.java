@@ -21,6 +21,7 @@ public class GameCharacter {
     protected int xpToNextLevel;
     protected boolean canAttack;
     protected Weapon equippedWeapon;
+    private List<Weapon> weaponInventory;
     private List<Effect> activeEffects;
     private Crystal[] crystals;
 
@@ -40,6 +41,7 @@ public class GameCharacter {
         this.xpToNextLevel = calculateXpForNextLevel(this.level);
         this.canAttack = true;
         this.equippedWeapon = null;
+        this.weaponInventory = new ArrayList<>();
         this.activeEffects = new ArrayList<>();
         this.crystals = new Crystal[MAX_CRYSTALS];
     }
@@ -139,8 +141,38 @@ public class GameCharacter {
     }
 
     public void equipWeapon(Weapon weapon) {
+        if (weapon == null) {
+            return;
+        }
+        if (this.equippedWeapon != null) {
+            this.weaponInventory.add(this.equippedWeapon);
+        }
         this.equippedWeapon = weapon;
         System.out.println("Now " + this.name + " has: " + weapon.getName());
+    }
+
+    public void addWeaponToInventory(Weapon weapon) {
+        if (weapon != null) {
+            this.weaponInventory.add(weapon);
+        }
+    }
+
+    public List<Weapon> getWeaponInventory() {
+        return this.weaponInventory;
+    }
+
+    public boolean equipWeaponFromInventory(int index) {
+        if (index < 0 || index >= this.weaponInventory.size()) {
+            return false;
+        }
+
+        Weapon weapon = this.weaponInventory.remove(index);
+        if (this.equippedWeapon != null) {
+            this.weaponInventory.add(this.equippedWeapon);
+        }
+        this.equippedWeapon = weapon;
+        System.out.println("Now " + this.name + " has: " + weapon.getName());
+        return true;
     }
 
     public void heal(int amount) {

@@ -9,6 +9,7 @@ import characters.enemies.world3.*;
 import characters.playable.*;
 import effect.*;
 import items.crystals.*;
+import items.shop.ShopItem;
 import items.weapon.*;
 import items.weapon.sniper.*;
 import items.weapon.staff.*;
@@ -20,12 +21,21 @@ import java.util.*;
 
 public final class GameSaveManager {
 
-    private static final int SAVE_VERSION = 2;                  //Indicar la versión del guardado
+    private static final int SAVE_VERSION = 3;                  //Indicar la versión del guardado
     private static final int MAX_SAVE_BYTES = 4 * 1024 * 1024;  //Establecer el tamaño máximo permitido: 4 MB
+    private static final int MAX_SHOP_ITEMS = 7;
+    public static final int MAX_GOLD = 1_000_000;
     private final SaveCipher cipher = new SaveCipher();         //Crear un objeto de cifrado para cifrar el save con la contraseña
 
     //Recibir todos los datos necesarios para guardar el estado actual de la partida
     public void save(File file, char[] password, List<GameCharacter> party, int world, int stage, boolean inCombat, List<Enemy> enemies, int actorIndex, boolean effectsProcessed) throws SaveException {
+        save(file, password, party, world, stage, inCombat, enemies, actorIndex, effectsProcessed,
+                0, false, List.of());
+    }
+
+    public void save(File file, char[] password, List<GameCharacter> party, int world, int stage,
+                     boolean inCombat, List<Enemy> enemies, int actorIndex, boolean effectsProcessed,
+                     int gold, boolean shopOpen, List<ShopItem> shopStock) throws SaveException {
         //Comprobar que se haya seleccionado un archivo donde guardar la partida
         //En principio esto no debería de aparecer, pero por si acaso
         if (file == null) {
@@ -33,7 +43,8 @@ public final class GameSaveManager {
         }
 
         //Comprobar que los datos de la partida sean válidos antes de guardarlos
-        checkGameState(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed);
+        checkGameState(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed,
+                gold, shopOpen, shopStock);
 
         try {
             //Crear un espacio temporal en memoria para almacenar los datos de la partida
@@ -65,6 +76,8 @@ public final class GameSaveManager {
             for (Enemy enemy : enemies) {
                 writeCharacter(data, enemy, true, party, enemies);
             }
+
+            writeEconomy(data, party, enemies, gold, shopOpen, shopStock);
 
             //Cerrar el flujo de escritura para terminar de almacenar los datos
             data.close();
@@ -161,6 +174,46 @@ public final class GameSaveManager {
             TankEnemy tank = (TankEnemy) character;
             data.writeInt(tank.getBaseArmourValue());
             data.writeBoolean(tank.isFortified());
+        }
+    }
+
+    private void writeEconomy(DataOutputStream data, List<GameCharacter> party, List<Enemy> enemies,
+                              int gold, boolean shopOpen, List<ShopItem> shopStock)
+            throws IOException, SaveException {
+        data.writeInt(gold);
+        data.writeBoolean(shopOpen);
+        data.writeInt(shopStock.size());
+        for (ShopItem item : shopStock) {
+            writeShopItem(data, item);
+        }
+
+        data.writeInt(party.size());
+        for (GameCharacter character : party) {
+            List<Weapon> inventory = character.getWeaponInventory();
+            data.writeInt(inventory.size());
+            for (Weapon weapon : inventory) {
+                writeWeapon(data, weapon);
+            }
+        }
+
+        data.writeInt(enemies.size());
+        for (Enemy enemy : enemies) {
+            data.writeInt(enemy.getGoldReward());
+            data.writeBoolean(enemy.isGoldRewardClaimed());
+        }
+    }
+
+    private void writeShopItem(DataOutputStream data, ShopItem item) throws IOException, SaveException {
+        data.writeInt(item.getPrice());
+        data.writeBoolean(item.isRare());
+        if (item.getItem() instanceof Weapon weapon) {
+            data.writeByte(1);
+            writeWeapon(data, weapon);
+        } else if (item.getItem() instanceof Crystal crystal) {
+            data.writeByte(2);
+            writeCrystal(data, crystal);
+        } else {
+            throw new SaveException("El objeto de la tienda no es compatible.");
         }
     }
 
@@ -467,7 +520,7 @@ public final class GameSaveManager {
         int actorIndex = data.readInt();
         boolean effectsProcessed = data.readBoolean();
 
-        if (version != SAVE_VERSION) {
+        if (version != 2 && version != SAVE_VERSION) {
             throw new SaveException("La versión del archivo guardado no es compatible.");
         }
 
@@ -498,14 +551,78 @@ public final class GameSaveManager {
             enemies.add((Enemy) saved.character);
         }
 
+        int gold = 0;
+        boolean shopOpen = false;
+        List<ShopItem> shopStock = new ArrayList<>();
+        if (version >= 3) {
+            gold = data.readInt();
+            shopOpen = data.readBoolean();
+
+            int shopItemCount = readCount(data, "objeto de tienda");
+            if (shopItemCount > MAX_SHOP_ITEMS) {
+                throw new SaveException("La cantidad de objetos de la tienda no es válida.");
+            }
+            for (int i = 0; i < shopItemCount; i++) {
+                shopStock.add(readShopItem(data));
+            }
+
+            int inventoryCount = readCount(data, "inventario");
+            if (inventoryCount != party.size()) {
+                throw new SaveException("Los inventarios guardados no coinciden con la party.");
+            }
+            for (GameCharacter character : party) {
+                int weaponCount = readCount(data, "arma del inventario");
+                for (int i = 0; i < weaponCount; i++) {
+                    Weapon weapon = readWeapon(data);
+                    if (weapon == null) {
+                        throw new SaveException("El inventario contiene un arma vacía.");
+                    }
+                    character.addWeaponToInventory(weapon);
+                }
+            }
+
+            int enemyRewardCount = readCount(data, "recompensa de enemigo");
+            if (enemyRewardCount != enemies.size()) {
+                throw new SaveException("Las recompensas guardadas no coinciden con los enemigos.");
+            }
+            for (Enemy enemy : enemies) {
+                int reward = data.readInt();
+                boolean claimed = data.readBoolean();
+                if (reward < 1 || reward > Enemy.MAX_GOLD_REWARD) {
+                    throw new SaveException("La recompensa de oro guardada no es válida.");
+                }
+                enemy.restoreGoldReward(reward, claimed);
+            }
+        }
+
         restoreEffects(savedParty, party, enemies);
         restoreEffects(savedEnemies, party, enemies);
-        checkGameState(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed);
+        checkGameState(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed,
+                gold, shopOpen, shopStock);
 
         if (data.available() != 0) {
             throw new SaveException("El archivo guardado contiene datos inesperados.");
         }
-        return new LoadedGame(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed);
+        return new LoadedGame(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed,
+                gold, shopOpen, shopStock);
+    }
+
+    private ShopItem readShopItem(DataInputStream data) throws IOException, SaveException {
+        int price = data.readInt();
+        boolean rare = data.readBoolean();
+        int itemType = data.readUnsignedByte();
+        Object item;
+        if (itemType == 1) {
+            item = readWeapon(data);
+        } else if (itemType == 2) {
+            item = readCrystal(data);
+        } else {
+            throw new SaveException("El tipo de objeto de tienda no es compatible.");
+        }
+        if (price < 1 || item == null) {
+            throw new SaveException("El objeto guardado de la tienda no es válido.");
+        }
+        return new ShopItem(item, price, rare);
     }
 
     private void restoreEffects(List<SavedCharacter> savedCharacters, List<GameCharacter> party,
@@ -525,13 +642,41 @@ public final class GameSaveManager {
         return count;
     }
 
-    private void checkGameState(List<GameCharacter> party, List<Enemy> enemies, int world, int stage, boolean inCombat, int actorIndex, boolean effectsProcessed) throws SaveException {
+    private void checkGameState(List<GameCharacter> party, List<Enemy> enemies, int world, int stage,
+                                boolean inCombat, int actorIndex, boolean effectsProcessed, int gold,
+                                boolean shopOpen, List<ShopItem> shopStock) throws SaveException {
 
         if (party == null || party.isEmpty() || party.size() > 4 || enemies == null
                 || world < 1 || world > EnemyFactory.WORLD_COUNT
-                || stage < 1 || stage > EnemyFactory.STAGES_PER_WORLD) {
+                || stage < 1 || stage > EnemyFactory.STAGES_PER_WORLD
+                || gold < 0 || gold > MAX_GOLD
+                || shopStock == null || shopStock.size() > MAX_SHOP_ITEMS) {
             throw new SaveException("El estado de la partida no es válido.");
         }
+        for (ShopItem item : shopStock) {
+            if (item == null || item.getPrice() < 1 || item.getPrice() > MAX_GOLD) {
+                throw new SaveException("El inventario de la tienda no es válido.");
+            }
+        }
+        if (shopOpen) {
+            if (inCombat || !enemies.isEmpty() || world < 2 || stage != 1) {
+                throw new SaveException("El estado de la tienda no es válido.");
+            }
+        } else if (!shopStock.isEmpty()) {
+            throw new SaveException("Hay objetos guardados para una tienda cerrada.");
+        }
+
+        for (GameCharacter character : party) {
+            if (character == null || character.getWeaponInventory().size() > 100) {
+                throw new SaveException("El inventario de un personaje no es válido.");
+            }
+            for (Weapon weapon : character.getWeaponInventory()) {
+                if (weapon == null) {
+                    throw new SaveException("El inventario contiene un arma vacía.");
+                }
+            }
+        }
+
         if (inCombat) {
             if (enemies.isEmpty() || enemies.size() > 3 || actorIndex < 0 || actorIndex >= party.size()) {
                 throw new SaveException("El estado del combate no es válido.");
@@ -625,9 +770,13 @@ public final class GameSaveManager {
         public final boolean inCombat;
         public final int actorIndex;
         public final boolean effectsProcessed;
+        public final int gold;
+        public final boolean shopOpen;
+        public final List<ShopItem> shopStock;
 
         private LoadedGame(List<GameCharacter> party, List<Enemy> enemies, int world, int stage,
-                           boolean inCombat, int actorIndex, boolean effectsProcessed) {
+                           boolean inCombat, int actorIndex, boolean effectsProcessed, int gold,
+                           boolean shopOpen, List<ShopItem> shopStock) {
             this.party = party;
             this.enemies = enemies;
             this.world = world;
@@ -635,6 +784,9 @@ public final class GameSaveManager {
             this.inCombat = inCombat;
             this.actorIndex = actorIndex;
             this.effectsProcessed = effectsProcessed;
+            this.gold = gold;
+            this.shopOpen = shopOpen;
+            this.shopStock = shopStock;
         }
     }
 
