@@ -5,8 +5,11 @@ import characters.GameCharacter;
 public class Tetaunus extends Effect{
 
     public Tetaunus(){
-        super("Tetanus", 1);
+        this(1);
+    }
 
+    public Tetaunus(int remainingTurns) {
+        super("Tetanus", remainingTurns);
     }
 
     @Override

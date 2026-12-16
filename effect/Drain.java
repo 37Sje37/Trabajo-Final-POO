@@ -15,6 +15,18 @@ public class Drain extends Effect{
         this.drainPercentage = drainPercentage;
     }
 
+    public GameCharacter getCaster() {
+        return this.caster;
+    }
+
+    public int getDamageDealt() {
+        return this.damageDealt;
+    }
+
+    public double getDrainPercentage() {
+        return this.drainPercentage;
+    }
+
     @Override
     public void applyEffect(GameCharacter target) {
         if (this.remainingTurns > 0) {

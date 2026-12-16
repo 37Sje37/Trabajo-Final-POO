@@ -48,6 +48,22 @@ public class TankEnemy extends Enemy {
         System.out.println(Colors.CYAN + this.name + " raises its guard! Armour increased to " + this.armour + "%." + Colors.RESET);
     }
 
+    public int getBaseArmourValue() {
+        return this.baseArmourValue;
+    }
+
+    public void setBaseArmourValue(int baseArmourValue) {
+        this.baseArmourValue = baseArmourValue;
+    }
+
+    public boolean isFortified() {
+        return this.fortified;
+    }
+
+    public void setFortified(boolean fortified) {
+        this.fortified = fortified;
+    }
+
     @Override
     public String toString() {
         return Colors.CYAN + "[TANK] " + Colors.RESET + super.toString();

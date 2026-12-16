@@ -44,6 +44,22 @@ public abstract class BossEnemy extends Enemy {
     protected abstract void useSignatureSkill(GameCharacter target);
     protected abstract void useUltimateAbility(GameCharacter target);
 
+    public boolean isEnraged() {
+        return this.enraged;
+    }
+
+    public void setEnraged(boolean enraged) {
+        this.enraged = enraged;
+    }
+
+    public int getTurnCounter() {
+        return this.turnCounter;
+    }
+
+    public void setTurnCounter(int turnCounter) {
+        this.turnCounter = turnCounter;
+    }
+
     @Override
     public String toString() {
         return Colors.GOLD + "[BOSS] " + Colors.RESET + super.toString();

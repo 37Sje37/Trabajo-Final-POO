@@ -21,6 +21,7 @@ public class GameCharacter {
     protected int xpToNextLevel;
     protected boolean canAttack;
     protected Weapon equippedWeapon;
+    private List<Weapon> weaponInventory;
     private List<Effect> activeEffects;
     private Crystal[] crystals;
 
@@ -40,6 +41,7 @@ public class GameCharacter {
         this.xpToNextLevel = calculateXpForNextLevel(this.level);
         this.canAttack = true;
         this.equippedWeapon = null;
+        this.weaponInventory = new ArrayList<>();
         this.activeEffects = new ArrayList<>();
         this.crystals = new Crystal[MAX_CRYSTALS];
     }
@@ -139,8 +141,38 @@ public class GameCharacter {
     }
 
     public void equipWeapon(Weapon weapon) {
+        if (weapon == null) {
+            return;
+        }
+        if (this.equippedWeapon != null) {
+            this.weaponInventory.add(this.equippedWeapon);
+        }
         this.equippedWeapon = weapon;
         System.out.println("Now " + this.name + " has: " + weapon.getName());
+    }
+
+    public void addWeaponToInventory(Weapon weapon) {
+        if (weapon != null) {
+            this.weaponInventory.add(weapon);
+        }
+    }
+
+    public List<Weapon> getWeaponInventory() {
+        return this.weaponInventory;
+    }
+
+    public boolean equipWeaponFromInventory(int index) {
+        if (index < 0 || index >= this.weaponInventory.size()) {
+            return false;
+        }
+
+        Weapon weapon = this.weaponInventory.remove(index);
+        if (this.equippedWeapon != null) {
+            this.weaponInventory.add(this.equippedWeapon);
+        }
+        this.equippedWeapon = weapon;
+        System.out.println("Now " + this.name + " has: " + weapon.getName());
+        return true;
     }
 
     public void heal(int amount) {
@@ -158,6 +190,14 @@ public class GameCharacter {
         }
         System.out.println(this.name + "'s potion belt is full! (Max " + MAX_CRYSTALS + " crystals)");
         return false;
+    }
+
+    public Crystal getCrystal(int slotIndex) {
+        return this.crystals[slotIndex];
+    }
+
+    public void setCrystal(int slotIndex, Crystal crystal) {
+        this.crystals[slotIndex] = crystal;
     }
 
     public void useCrystal(int slotIndex) {
@@ -228,6 +268,12 @@ public class GameCharacter {
     public int getLevel() { return this.level; }
     public int getXp() { return this.xp; }
     public int getXpToNextLevel() { return this.xpToNextLevel; }
+
+    public void setProgress(int level, int xp) {
+        this.level = level;
+        this.xp = xp;
+        this.xpToNextLevel = calculateXpForNextLevel(level);
+    }
 
     public void setCanAttack(boolean canAttack) { this.canAttack = canAttack; }
     public boolean getCanAttack() { return this.canAttack; }

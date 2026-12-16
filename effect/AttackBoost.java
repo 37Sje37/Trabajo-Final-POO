@@ -15,6 +15,25 @@ public class AttackBoost extends Effect {
         this.applied = false;
     }
 
+    public AttackBoost(int turns, double boostPercentage, int addedDamage, boolean applied) {
+        super("AttackBoost", turns);
+        this.boostPercentage = boostPercentage;
+        this.addedDamage = addedDamage;
+        this.applied = applied;
+    }
+
+    public double getBoostPercentage() {
+        return this.boostPercentage;
+    }
+
+    public int getAddedDamage() {
+        return this.addedDamage;
+    }
+
+    public boolean isApplied() {
+        return this.applied;
+    }
+
 
     @Override
     public void applyEffect(GameCharacter target) {

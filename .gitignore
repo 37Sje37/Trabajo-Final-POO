@@ -2,3 +2,6 @@
 out/
 target/
 *.class
+*.sao
+*.sao.bak
+sao-save-*.tmp
