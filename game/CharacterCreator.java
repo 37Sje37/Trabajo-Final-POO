@@ -198,7 +198,7 @@ public class CharacterCreator {
         System.out.println(GOLD + "[2] " + BRIGHT_WHITE + "Oak Staff" + GRAY + "\n    " + oakStaff + RESET);
         System.out.println(GOLD + "[3] " + BRIGHT_WHITE + "Rusted Rifle" + GRAY + "\n    " + rustedRifle + RESET);
 
-        int option = readOption(scanner, 1, 3, TURQUOISE + "\n[CARDINAL SYSTEM] " + BRIGHT_WHITE + "Select weapon channel (0, 1, or 2): " + RESET);
+        int option = readOption(scanner, 1, 3, TURQUOISE + "\n[CARDINAL SYSTEM] " + BRIGHT_WHITE + "Select weapon channel (1, 2, or 3): " + RESET);
 
         System.out.print(BRIGHT_GREEN);
         switch (option) {
