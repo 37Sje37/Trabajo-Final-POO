@@ -160,43 +160,12 @@ public class Game {
     }
 
     private File chooseSaveFile() {
+        File directory = getSaveDirectory();
+        if (directory == null) {
+            return null;
+        }
+
         while (true) {
-            System.out.print(TURQUOISE + "[SAVE SYSTEM] Folder path (blank to cancel): " + RESET);
-            String folderPath = scanner.nextLine().trim();
-            if (folderPath.isEmpty()) {
-                return null;
-            }
-
-            File directory;
-            try {
-                directory = new File(folderPath);
-                if (directory.exists() && !directory.isDirectory()) {
-                    System.out.println(CRIMSON + "[SAVE SYSTEM] The selected path is not a folder." + RESET);
-                    continue;
-                }
-            } catch (IllegalArgumentException | SecurityException e) {
-                System.out.println(CRIMSON + "[SAVE SYSTEM] Invalid folder path." + RESET);
-                continue;
-            }
-
-            if (!directory.exists()) {
-                System.out.println(GOLD + "[SAVE SYSTEM] Folder does not exist." + RESET);
-                int create = readOption(scanner, 0, 1,
-                        TURQUOISE + "[SAVE SYSTEM] Create it? [1] Yes [0] Cancel: " + RESET);
-                if (create == 0) {
-                    return null;
-                }
-                try {
-                    if (!directory.mkdirs() && !directory.isDirectory()) {
-                        System.out.println(CRIMSON + "[SAVE SYSTEM] Could not create the folder." + RESET);
-                        continue;
-                    }
-                } catch (SecurityException e) {
-                    System.out.println(CRIMSON + "[SAVE SYSTEM] Permission denied while creating the folder." + RESET);
-                    continue;
-                }
-            }
-
             System.out.print(TURQUOISE + "[SAVE SYSTEM] Save name (blank to cancel): " + RESET);
             String name = scanner.nextLine().trim();
             if (name.isEmpty()) {
@@ -232,6 +201,24 @@ public class Game {
         }
     }
 
+    private File getSaveDirectory() {
+        File directory = new File("GameSavesFiles");
+        try {
+            if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory()) {
+                System.out.println(CRIMSON + "[SAVE SYSTEM] Could not create GameSavesFiles." + RESET);
+                return null;
+            }
+            if (!directory.isDirectory()) {
+                System.out.println(CRIMSON + "[SAVE SYSTEM] GameSavesFiles is not a folder." + RESET);
+                return null;
+            }
+        } catch (SecurityException e) {
+            System.out.println(CRIMSON + "[SAVE SYSTEM] Cannot access GameSavesFiles: " + e.getMessage() + RESET);
+            return null;
+        }
+        return directory;
+    }
+
     private boolean isValidSaveName(String name) {
         if (name.equals(".") || name.equals("..") || name.toLowerCase(java.util.Locale.ROOT).endsWith(".bak")) {
             return false;
@@ -247,37 +234,48 @@ public class Game {
 
     private GameSaveManager.LoadedGame loadSavedGame() {
         while (true) {
-            System.out.print(TURQUOISE + "[SAVE SYSTEM] Absolute .sao file path (blank to cancel): " + RESET);
-            String path = scanner.nextLine().trim();
-            if (path.isEmpty()) {
+            File directory = getSaveDirectory();
+            if (directory == null) {
                 return null;
             }
 
-            File saveFile;
+            File[] saves;
             try {
-                saveFile = new File(path);
-            } catch (IllegalArgumentException | SecurityException e) {
-                System.out.println(CRIMSON + "[SAVE SYSTEM] Invalid file path." + RESET);
-                continue;
+                saves = directory.listFiles(file -> file.isFile()
+                        && file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".sao"));
+            } catch (SecurityException e) {
+                System.out.println(CRIMSON + "[SAVE SYSTEM] Cannot list saved games: " + e.getMessage() + RESET);
+                return null;
             }
-            if (!saveFile.isAbsolute() || !path.toLowerCase(java.util.Locale.ROOT).endsWith(".sao")) {
-                System.out.println(CRIMSON + "[SAVE SYSTEM] Enter an absolute path to a .sao file." + RESET);
-                continue;
+            if (saves == null) {
+                System.out.println(CRIMSON + "[SAVE SYSTEM] Could not read the saved games folder." + RESET);
+                return null;
             }
-
-            if (!saveFile.isFile()) {
-                if (saveManager.hasBackup(saveFile)) {
-                    System.out.println(GOLD + "[SAVE SYSTEM] Main save is missing; a backup is available." + RESET);
-                    GameSaveManager.LoadedGame recovered = loadBackup(saveFile);
-                    if (recovered != null) {
-                        return recovered;
-                    }
-                } else {
-                    System.out.println(CRIMSON + "[SAVE SYSTEM] Save file not found." + RESET);
-                }
-                continue;
+            if (saves.length == 0) {
+                System.out.println(TURQUOISE + "[CARDINAL SYSTEM] No saved games found." + RESET);
+                return null;
             }
 
+            Arrays.sort(saves, (first, second) -> first.getName().compareToIgnoreCase(second.getName()));
+            System.out.println(TURQUOISE + "\n------------------------------------------------------" + RESET);
+            System.out.println(BRIGHT_CYAN + "              [CARDINAL SYSTEM]" + RESET);
+            System.out.println(BRIGHT_CYAN + "                 AVAILABLE SAVES" + RESET);
+            System.out.println(TURQUOISE + "------------------------------------------------------" + RESET);
+            System.out.println();
+            for (int i = 0; i < saves.length; i++) {
+                String saveName = saves[i].getName();
+                saveName = saveName.substring(0, saveName.length() - ".sao".length());
+                System.out.println(GOLD + "[" + (i + 1) + "] " + BRIGHT_WHITE + saveName + RESET);
+            }
+            System.out.println();
+            System.out.println(GOLD + "[0] " + BRIGHT_WHITE + "Return to main menu" + RESET);
+            int selection = readOption(scanner, 0, saves.length,
+                    TURQUOISE + "\n[CARDINAL SYSTEM] Select a save file: " + RESET);
+            if (selection == 0) {
+                return null;
+            }
+
+            File saveFile = saves[selection - 1];
             char[] password = askSavePassword(false);
             if (password == null) {
                 return null;
@@ -294,6 +292,7 @@ public class Game {
                 return loaded;
             }
             if (saveManager.hasBackup(saveFile)) {
+                System.out.println(GOLD + "[SAVE SYSTEM] A backup is available for this save." + RESET);
                 GameSaveManager.LoadedGame recovered = loadBackup(saveFile);
                 if (recovered != null) {
                     return recovered;
@@ -339,7 +338,7 @@ public class Game {
         try {
             saveManager.save(saveFile, password, party, currentWorld, currentStage, inCombat,
                     currentEnemies, combatActorIndex, combatEffectsProcessed, gold, shopOpen, shopStock);
-            System.out.println(BRIGHT_GREEN + "[SAVE SYSTEM] Game saved to " + saveFile.getAbsolutePath() + RESET);
+            System.out.println(BRIGHT_GREEN + "[SAVE SYSTEM] Game saved as " + saveFile.getName() + RESET);
             saveAndExit = true;
             return true;
         } catch (SaveException e) {
