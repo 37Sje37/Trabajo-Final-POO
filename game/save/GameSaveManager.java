@@ -19,12 +19,12 @@ import java.io.*;
 import java.security.GeneralSecurityException;
 import java.util.*;
 
-public final class GameSaveManager {
+public final class GameSaveManager implements GameSaveService {
 
     private static final int SAVE_VERSION = 3;                  //Indicar la versión del guardado
     private static final int MAX_SAVE_BYTES = 4 * 1024 * 1024;  //Establecer el tamaño máximo permitido: 4 MB
     private static final int MAX_SHOP_ITEMS = 7;
-    public static final int MAX_GOLD = 1_000_000;
+    public static final int MAX_GOLD = GameSaveService.MAX_GOLD;
     private final SaveCipher cipher = new SaveCipher();         //Crear un objeto de cifrado para cifrar el save con la contraseña
 
     //Recibir todos los datos necesarios para guardar el estado actual de la partida
@@ -33,6 +33,7 @@ public final class GameSaveManager {
                 0, false, List.of());
     }
 
+    @Override
     public void save(File file, char[] password, List<GameCharacter> party, int world, int stage,
                      boolean inCombat, List<Enemy> enemies, int actorIndex, boolean effectsProcessed,
                      int gold, boolean shopOpen, List<ShopItem> shopStock) throws SaveException {
@@ -98,6 +99,7 @@ public final class GameSaveManager {
         }
     }
 
+    @Override
     public LoadedGame load(File file, char[] password) throws SaveException {
         if (file == null) {
             throw new SaveException("No se seleccionó un archivo para cargar.");
@@ -114,10 +116,12 @@ public final class GameSaveManager {
         return loadFromFile(source, password);
     }
 
+    @Override
     public boolean hasBackup(File file) {
         return file != null && backupFile(file).isFile();
     }
 
+    @Override
     public LoadedGame loadBackup(File file, char[] password) throws SaveException {
         if (file == null) {
             throw new SaveException("No se seleccionó un archivo para cargar.");
@@ -762,35 +766,18 @@ public final class GameSaveManager {
         private int casterIndex;
     }
 
-    public static final class LoadedGame {
-        public final List<GameCharacter> party;
-        public final List<Enemy> enemies;
-        public final int world;
-        public final int stage;
-        public final boolean inCombat;
-        public final int actorIndex;
-        public final boolean effectsProcessed;
-        public final int gold;
-        public final boolean shopOpen;
-        public final List<ShopItem> shopStock;
-
+    public static final class LoadedGame extends game.save.LoadedGame {
         private LoadedGame(List<GameCharacter> party, List<Enemy> enemies, int world, int stage,
                            boolean inCombat, int actorIndex, boolean effectsProcessed, int gold,
                            boolean shopOpen, List<ShopItem> shopStock) {
-            this.party = party;
-            this.enemies = enemies;
-            this.world = world;
-            this.stage = stage;
-            this.inCombat = inCombat;
-            this.actorIndex = actorIndex;
-            this.effectsProcessed = effectsProcessed;
-            this.gold = gold;
-            this.shopOpen = shopOpen;
-            this.shopStock = shopStock;
+            super(party, enemies, world, stage, inCombat, actorIndex, effectsProcessed,
+                    gold, shopOpen, shopStock);
         }
     }
 
-    public static final class SaveException extends Exception {
+    public static final class SaveException extends game.save.SaveException {
+        private static final long serialVersionUID = 1L;
+
         public SaveException(String message) {
             super(message);
         }
